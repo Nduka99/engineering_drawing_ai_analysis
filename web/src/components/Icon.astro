@@ -1,0 +1,46 @@
+---
+// Icon paths based on the Lucide project (ISC licence); see public/licenses.txt.
+interface Props {
+  name:
+    | "arrow-down"
+    | "arrow-right"
+    | "arrow-up-right"
+    | "check"
+    | "close"
+    | "menu"
+    | "moon"
+    | "network"
+    | "sun";
+  size?: number;
+}
+
+const { name, size = 20 } = Astro.props;
+
+const paths: Record<Props["name"], string> = {
+  "arrow-down": '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  "arrow-right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  "arrow-up-right": '<path d="M7 17 17 7M7 7h10v10"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  moon: '<path d="M20.4 15.4A8.5 8.5 0 0 1 8.6 3.6 8.5 8.5 0 1 0 20.4 15.4Z"/>',
+  network:
+    '<circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="5" r="2.1"/><circle cx="19" cy="12" r="2.1"/><circle cx="12" cy="19" r="2.1"/><path d="m6.6 10.4 3.8-3.8m3.2 0 3.8 3.8m0 3.2-3.8 3.8m-3.2 0-3.8-3.8"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>',
+};
+---
+
+<svg
+  class="icon"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  focusable="false"
+  set:html={paths[name]}
+/>

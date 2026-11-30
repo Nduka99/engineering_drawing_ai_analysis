@@ -1,0 +1,55 @@
+---
+import Icon from "../components/Icon.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="About the AI"
+  description="How the reader uses AI, how each reading is checked, and what a person reviews."
+>
+  <section class="case-hero shell">
+    <h1>
+      About the <em>AI.</em>
+    </h1>
+    <div class="case-summary">
+      <p>
+        The reader prepares evidence for a person reviewing a drawing before a quotation. A person
+        decides.
+      </p>
+    </div>
+  </section>
+
+  <section class="about-body shell">
+    <div class="case-prose">
+      <h2>
+        Where the AI <em>helps.</em>
+      </h2>
+      <p>
+        When a drawing's text can be selected, the reader reads the characters directly, with no
+        model. When text is drawn as outlines or scanned, two text-recognition models each read a
+        small region, and the reader keeps a reading only where the two agree.
+      </p>
+      <h2>
+        How readings are <em>checked.</em>
+      </h2>
+      <p>
+        Every entry records where it is printed, and the reader checks that the region supports the
+        reading. Drafting rules, not a model, recognise fields, dimensions, notes and tolerance
+        frames. The example shows crops from a fixed synthetic drawing.
+      </p>
+      <h2>
+        What a person <em>reviews.</em>
+      </h2>
+      <p>
+        Check the checklist against the whole drawing: a value can be read correctly and still be
+        incomplete or need interpretation. Outlined and scanned text did not meet the reader's
+        targets, so those readings are for review, not for use as they stand.
+      </p>
+      <p>
+        <a href="/results/">
+          See the tested results and limits <Icon name="arrow-right" size={16} />
+        </a>
+      </p>
+    </div>
+  </section>
+</Base>

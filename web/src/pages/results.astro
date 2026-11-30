@@ -1,0 +1,128 @@
+---
+import Base from "../layouts/Base.astro";
+import results from "../data/results.json";
+
+interface Count {
+  found: number;
+  total: number;
+}
+
+function counted(value: Count): string {
+  return value.total ? `${value.found} / ${value.total}` : "No entries";
+}
+
+// The proven scope: selectable text, which met its preset targets on the first reserved layout
+// and was measured on the second for comparison. The rest are limits, shown as measured, each
+// named with its layout.
+const proven = results.first[0];
+const compared = results.second[0];
+const limits = [
+  ...results.first.slice(1).map((row) => ({ ...row, label: `${row.label}, first layout` })),
+  ...results.second.slice(1).map((row) => ({ ...row, label: `${row.label}, second layout` })),
+  ...results.real,
+];
+---
+
+<Base
+  title="Evaluation results"
+  description="What the reader is proven to do, and its limits, measured on drawings reserved for evaluation."
+>
+  <section class="case-hero shell">
+    <h1>
+      Reliable on <em>selectable text.</em>
+    </h1>
+    <div class="case-summary">
+      <p>
+        On drawings whose text can be selected, the reader met every target set before the test.
+        Outlined text, scans and real drawings fell short, so their readings are for a person to
+        check.
+      </p>
+    </div>
+  </section>
+
+  <section class="case-metrics" aria-labelledby="proven-title">
+    <div class="shell">
+      <h2 id="proven-title" class="sr-only">
+        Selectable text on reserved drawings
+      </h2>
+      <ul class="metric-grid" role="list">
+        <li>
+          <strong>{counted(proven.precision)}</strong>
+          <span>readings returned that were correct</span>
+        </li>
+        <li>
+          <strong>{counted(proven.recall)}</strong>
+          <span>requirements on the drawings that were found</span>
+        </li>
+      </ul>
+      <p class="results-note">
+        On a second reserved layout, measured for comparison: {counted(compared.precision)} correct
+        and {counted(compared.recall)} found.
+      </p>
+    </div>
+  </section>
+
+  <section class="results-body shell" aria-labelledby="limits-title">
+    <h2 id="limits-title">
+      Where it falls <em>short.</em>
+    </h2>
+    <p class="results-note">
+      Each figure is correct readings out of readings returned (precision), or requirements found
+      out of those on the drawing (recall), on drawings kept apart from development.
+    </p>
+    <ul class="result-rows" role="list">
+      {limits.map((row) => (
+        <li>
+          <p class="result-name">
+            <strong>{row.label}</strong>
+            <span>{row.verdict}</span>
+          </p>
+          <ul class="result-figures" role="list">
+            <li>
+              <strong>{counted(row.precision)}</strong>
+              <span>precision</span>
+            </li>
+            <li>
+              <strong>{counted(row.recall)}</strong>
+              <span>recall</span>
+            </li>
+          </ul>
+        </li>
+      ))}
+    </ul>
+    <p class="results-note">
+      The NIST test drawings cover geometric tolerancing and have no title blocks; one exceeded the
+      reader's complexity limit. The NASA figures exclude preprinted form text. These are small
+      collections, and results can change with the drawing's format and content.
+    </p>
+  </section>
+
+  <section class="results-body shell" aria-labelledby="checks-title">
+    <h2 id="checks-title">
+      Other <em>checks.</em>
+    </h2>
+    <dl class="result-checks">
+      <div>
+        <dt>Evidence location</dt>
+        <dd>
+          The location check rejected all {results.plants} deliberately wrong values; with it off,
+          every one passed through.
+        </dd>
+      </div>
+      <div>
+        <dt>Specification citations</dt>
+        <dd>
+          {counted(results.citations.precision)} precision, {counted(results.citations.recall)}
+          recall: two omissions left it below its preset target.
+        </dd>
+      </div>
+      <div>
+        <dt>Inspection classifications</dt>
+        <dd>
+          {counted(results.ndt.precision)} precision, {counted(results.ndt.recall)} recall, with 48
+          mismatches from a letter-case error in the reference answers.
+        </dd>
+      </div>
+    </dl>
+  </section>
+</Base>

@@ -1,0 +1,56 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token: the checks never write to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reader:
+    # The suite is verified on Windows, where the reader is developed.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.12"
+      - run: uv sync --frozen
+      - run: uv run --no-sync ruff format --check src tests scripts
+      - run: uv run --no-sync ruff check src tests scripts
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync python -m pytest
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # Packages' install scripts stay off; the build does not need them.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx astro check
+      - run: npx eslint .
+      - run: npx prettier --check .
+      - run: npx astro build

@@ -1,0 +1,105 @@
+[
+ {
+  "name": "pp-ocrv6-medium-det",
+  "file": "pp-ocrv6-medium-det/inference.onnx",
+  "source": "PaddlePaddle/PP-OCRv6_medium_det_onnx",
+  "revision": "61323801669c338b7891481ec7bac61ce31b576a",
+  "bytes": 62032837,
+  "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1",
+  "licence": "Apache-2.0",
+  "family": "Baidu PaddleOCR (PP-OCRv6 medium, ONNX)",
+  "role": "text detector candidate (stroke and scan path)"
+ },
+ {
+  "name": "pp-ocrv6-medium-det-config",
+  "file": "pp-ocrv6-medium-det/inference.yml",
+  "source": "PaddlePaddle/PP-OCRv6_medium_det_onnx",
+  "revision": "61323801669c338b7891481ec7bac61ce31b576a",
+  "bytes": 886,
+  "sha256": "7298d5ead546584af2504d03355f881ac7a7bc0eb1e282d3e159277c1d0af871",
+  "licence": "Apache-2.0",
+  "family": "Baidu PaddleOCR (PP-OCRv6 medium, ONNX)",
+  "role": "the text detector's preprocessing and settings"
+ },
+ {
+  "name": "pp-ocrv6-medium-rec",
+  "file": "pp-ocrv6-medium-rec/inference.onnx",
+  "source": "PaddlePaddle/PP-OCRv6_medium_rec_onnx",
+  "revision": "50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
+  "bytes": 76554979,
+  "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+  "licence": "Apache-2.0",
+  "family": "Baidu PaddleOCR (PP-OCRv6 medium, ONNX)",
+  "role": "text line reader candidate (stroke and scan path)"
+ },
+ {
+  "name": "pp-ocrv6-medium-rec-config",
+  "file": "pp-ocrv6-medium-rec/inference.yml",
+  "source": "PaddlePaddle/PP-OCRv6_medium_rec_onnx",
+  "revision": "50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
+  "bytes": 150580,
+  "sha256": "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
+  "licence": "Apache-2.0",
+  "family": "Baidu PaddleOCR (PP-OCRv6 medium, ONNX)",
+  "role": "the text line reader's preprocessing and character set"
+ },
+ {
+  "name": "glm-ocr",
+  "file": "glm-ocr/GLM-OCR-f16.gguf",
+  "source": "ggml-org/GLM-OCR-GGUF",
+  "revision": "main (28 Sept 2026); pinned by SHA-256",
+  "bytes": 1785771648,
+  "sha256": "b06675e983db9593db78603b06f097e48c0cf078b37731c0a09612f4a249cf6f",
+  "licence": "MIT (zai-org/GLM-OCR)",
+  "family": "Zhipu GLM-OCR",
+  "role": "second crop reader",
+  "projector": "glm-ocr-projector",
+  "server_args": [
+   "-ngl",
+   "all",
+   "-c",
+   "8192",
+   "-np",
+   "1",
+   "--fit",
+   "off",
+   "--cache-ram",
+   "0",
+   "--reasoning-budget",
+   "0"
+  ]
+ },
+ {
+  "name": "glm-ocr-projector",
+  "file": "glm-ocr/mmproj-GLM-OCR-Q8_0.gguf",
+  "source": "ggml-org/GLM-OCR-GGUF",
+  "revision": "main (28 Sept 2026); pinned by SHA-256",
+  "bytes": 484403648,
+  "sha256": "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f",
+  "licence": "MIT (zai-org/GLM-OCR)",
+  "family": "Zhipu GLM-OCR",
+  "role": "the second crop reader's vision projector"
+ },
+ {
+  "name": "symbol-classifier",
+  "file": "symbol-classifier/classifier-upright.npz",
+  "source": "trained by the author on this project's synthetic scans (training code kept private with the evaluation sets)",
+  "revision": "29 Nov 2026; pinned by SHA-256",
+  "licence": "the project's own; trained only on its synthetic sheets",
+  "family": "drawing-reader symbol classifier (numpy forward pass)",
+  "bytes": 209990,
+  "sha256": "7998120fb42ae9e164ef9ff61cacb3d830b24e55e187d039605aecf3762e00f4",
+  "role": "scan symbol second reader"
+ },
+ {
+  "name": "symbol-classifier-classes",
+  "file": "symbol-classifier/classifier-upright.json",
+  "source": "trained by the author on this project's synthetic scans (training code kept private with the evaluation sets)",
+  "revision": "29 Nov 2026; pinned by SHA-256",
+  "licence": "the project's own; trained only on its synthetic sheets",
+  "family": "drawing-reader symbol classifier (numpy forward pass)",
+  "bytes": 210,
+  "sha256": "5ecc94db0871ac597560fed23f3e0b36d932dbe5be5de196bd245db583aee8ce",
+  "role": "the scan symbol reader's class names, in its output order"
+ }
+]

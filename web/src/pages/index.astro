@@ -1,0 +1,80 @@
+---
+import Icon from "../components/Icon.astro";
+import Base from "../layouts/Base.astro";
+import example from "../data/example.json";
+import "../styles/drawing.css";
+---
+
+<Base
+  title="Drawing example"
+  description="Four requirements read from a synthetic drawing, each traced back to where it is printed."
+>
+  <section class="case-hero shell">
+    <h1>
+      From drawing to <em>checklist.</em>
+    </h1>
+    <div class="case-summary">
+      <p>
+        Follow four readings back to the original drawing. A person checks the requirements before
+        using them in a quotation.
+      </p>
+      <div class="case-links">
+        <a class="button button-ghost" href="/results/">
+          Evaluation results <Icon name="arrow-right" size={18} />
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="review shell" aria-labelledby="checklist-title">
+    <figure class="sheet">
+      <div class="sheet-image">
+        <img
+          src="/drawing.png"
+          width={example.width}
+          height={example.height}
+          fetchpriority="high"
+          alt="Synthetic adapter plate drawing with front and side views, notes and a title block."
+        />
+        <div aria-hidden="true">
+          {example.readings.map((reading) => (
+            <div class={`location location-${reading.key}`}>
+              <span class="marker">{reading.letter}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <figcaption>
+        Adapter plate, a synthetic drawing. Match the letter tags to the checklist entries.
+      </figcaption>
+    </figure>
+
+    <div class="checklist">
+      <h2 id="checklist-title">
+        Checklist <em>excerpt.</em>
+      </h2>
+      <p>Open a reading to see where it is printed.</p>
+      <div class="readings">
+        {example.readings.map((reading, index) => (
+          <details name="evidence" open={index === 0}>
+            <summary>
+              <span class="letter">{reading.letter}</span>
+              <span class="reading">
+                <span class="reading-label">{reading.label}</span>
+                <span class="reading-value">{reading.text}</span>
+              </span>
+            </summary>
+            <div class="evidence">
+              <img
+                src={reading.source}
+                width={reading.width}
+                height={reading.height}
+                alt={reading.text}
+              />
+            </div>
+          </details>
+        ))}
+      </div>
+    </div>
+  </section>
+</Base>

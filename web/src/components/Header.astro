@@ -1,0 +1,122 @@
+---
+import { site } from "../data/site";
+import Icon from "./Icon.astro";
+
+const nav = site.nav;
+
+const path = Astro.url.pathname;
+---
+
+<header class="site-header" data-header>
+  <div class="header-inner shell">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        {site.name.charAt(0)}
+      </span>
+      <strong class="brand-name">{site.name}</strong>
+    </a>
+
+    <nav class="desktop-nav" aria-label="Main">
+      {nav.map((item) => (
+        <a href={item.href} aria-current={path === item.href ? "page" : undefined}>
+          {item.label}
+        </a>
+      ))}
+    </nav>
+
+    <div class="header-actions">
+      <button
+        class="theme-toggle"
+        type="button"
+        aria-label="Dark theme"
+        aria-pressed="false"
+        data-theme-toggle
+      >
+        <span class="theme-icon theme-icon-sun">
+          <Icon name="sun" size={18} />
+        </span>
+        <span class="theme-icon theme-icon-moon">
+          <Icon name="moon" size={18} />
+        </span>
+      </button>
+    </div>
+
+    <button
+      class="nav-toggle"
+      type="button"
+      aria-label="Menu"
+      aria-expanded="false"
+      aria-controls="mobile-nav"
+      data-nav-toggle
+    >
+      <span class="nav-open">
+        <Icon name="menu" />
+      </span>
+      <span class="nav-close">
+        <Icon name="close" />
+      </span>
+    </button>
+  </div>
+
+  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" data-mobile-nav inert>
+    <div class="shell">
+      {nav.map((item) => (
+        <a href={item.href}>{item.label}</a>
+      ))}
+    </div>
+  </nav>
+</header>
+
+<script>
+  // Theme toggle: a pressed button means dark. public/theme.js applied the starting theme.
+  const toggle = document.querySelector<HTMLButtonElement>("[data-theme-toggle]");
+  const root = document.documentElement;
+
+  function showTheme() {
+    toggle?.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
+  }
+
+  toggle?.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try {
+      localStorage.setItem("theme", next);
+    } catch {
+      // Storage can be blocked; the theme still changes for this page.
+    }
+    showTheme();
+  });
+  showTheme();
+
+  // Mobile menu: opening moves focus into it; Escape or a link closes it.
+  const header = document.querySelector<HTMLElement>("[data-header]");
+  const menuButton = document.querySelector<HTMLButtonElement>("[data-nav-toggle]");
+  const menu = document.querySelector<HTMLElement>("[data-mobile-nav]");
+
+  function closeMenu() {
+    header?.classList.remove("menu-open");
+    menuButton?.setAttribute("aria-expanded", "false");
+    if (menu) menu.inert = true;
+    document.body.classList.remove("nav-locked");
+  }
+
+  menuButton?.addEventListener("click", () => {
+    if (header?.classList.contains("menu-open")) {
+      closeMenu();
+      return;
+    }
+    header?.classList.add("menu-open");
+    menuButton.setAttribute("aria-expanded", "true");
+    if (menu) menu.inert = false;
+    document.body.classList.add("nav-locked");
+    menu?.querySelector("a")?.focus();
+  });
+
+  menu?.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && header?.classList.contains("menu-open")) {
+      closeMenu();
+      menuButton?.focus();
+    }
+  });
+</script>

@@ -1,0 +1,16 @@
+---
+import Icon from "../components/Icon.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Page not found" description="This address does not lead to a page here.">
+  <section class="plain-page shell">
+    <h1>
+      Page not <em>found.</em>
+    </h1>
+    <p>This address does not lead to a page here.</p>
+    <a class="button button-primary" href="/">
+      Return to the example <Icon name="arrow-right" size={18} />
+    </a>
+  </section>
+</Base>

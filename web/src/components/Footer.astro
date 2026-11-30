@@ -1,0 +1,25 @@
+---
+import { site } from "../data/site";
+import Icon from "./Icon.astro";
+---
+
+<footer class="site-footer">
+  <div class="shell footer-main">
+    <div class="footer-links">
+      {site.nav.map((item) => (
+        <a href={item.href}>
+          {item.label}
+          <Icon name="arrow-right" size={16} />
+        </a>
+      ))}
+    </div>
+  </div>
+  <div class="shell footer-bottom">
+    <span>Synthetic drawings only. A person confirms every requirement.</span>
+    <span>
+      Design based on <a href="https://github.com/Dharani-Eswaramurthi/latentfolio">LatentFolio</a>
+    </span>
+    <a href="/licenses.txt">Licences</a>
+    <a href="#top">Back to top</a>
+  </div>
+</footer>

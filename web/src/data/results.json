@@ -1,0 +1,129 @@
+{
+  "first": [
+    {
+      "label": "Selectable text",
+      "verdict": "Passed",
+      "precision": {
+        "found": 701,
+        "total": 701
+      },
+      "recall": {
+        "found": 584,
+        "total": 636
+      }
+    },
+    {
+      "label": "Text drawn as outlines",
+      "verdict": "Missed recall target",
+      "precision": {
+        "found": 339,
+        "total": 359
+      },
+      "recall": {
+        "found": 312,
+        "total": 636
+      }
+    },
+    {
+      "label": "Scanned image",
+      "verdict": "Readings for review",
+      "precision": {
+        "found": 0,
+        "total": 0
+      },
+      "recall": {
+        "found": 0,
+        "total": 636
+      }
+    }
+  ],
+  "second": [
+    {
+      "label": "Selectable text",
+      "verdict": "Reported",
+      "precision": {
+        "found": 770,
+        "total": 770
+      },
+      "recall": {
+        "found": 655,
+        "total": 707
+      }
+    },
+    {
+      "label": "Text drawn as outlines",
+      "verdict": "Reported",
+      "precision": {
+        "found": 447,
+        "total": 472
+      },
+      "recall": {
+        "found": 408,
+        "total": 707
+      }
+    },
+    {
+      "label": "Scanned image",
+      "verdict": "Readings for review",
+      "precision": {
+        "found": 0,
+        "total": 0
+      },
+      "recall": {
+        "found": 0,
+        "total": 707
+      }
+    }
+  ],
+  "real": [
+    {
+      "label": "NIST tolerancing test drawings",
+      "verdict": "Missed both targets",
+      "precision": {
+        "found": 11,
+        "total": 20
+      },
+      "recall": {
+        "found": 10,
+        "total": 71
+      }
+    },
+    {
+      "label": "NASA Goddard sample drawings",
+      "verdict": "Reported",
+      "precision": {
+        "found": 86,
+        "total": 250
+      },
+      "recall": {
+        "found": 79,
+        "total": 139
+      }
+    }
+  ],
+  "defaults": {
+    "found": 0,
+    "total": 13
+  },
+  "plants": 42,
+  "citations": {
+    "precision": {
+      "found": 71,
+      "total": 71
+    },
+    "recall": {
+      "found": 71,
+      "total": 73
+    }
+  },
+  "ndt": {
+    "precision": {
+      "found": 4,
+      "total": 52
+    },
+    "recall": {
+      "found": 4,
+      "total": 77
+    }
+  }
+}

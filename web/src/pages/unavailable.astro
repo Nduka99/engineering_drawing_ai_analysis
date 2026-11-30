@@ -1,0 +1,16 @@
+---
+import Icon from "../components/Icon.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Request unavailable" description="This request could not be completed.">
+  <section class="plain-page shell">
+    <h1>
+      Request <em>unavailable.</em>
+    </h1>
+    <p>This request could not be completed. Return to the example and try again.</p>
+    <a class="button button-primary" href="/">
+      Return to the example <Icon name="arrow-right" size={18} />
+    </a>
+  </section>
+</Base>

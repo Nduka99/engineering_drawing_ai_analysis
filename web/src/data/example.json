@@ -1,0 +1,42 @@
+{
+  "width": 2382,
+  "height": 1684,
+  "readings": [
+    {
+      "key": "a",
+      "letter": "A",
+      "label": "Dimension",
+      "text": "10 ±0.1",
+      "source": "/evidence-a.png",
+      "width": 105,
+      "height": 45
+    },
+    {
+      "key": "b",
+      "letter": "B",
+      "label": "Position tolerance",
+      "text": "⌖ ⌀0.3 | A | B | C",
+      "source": "/evidence-b.png",
+      "width": 253,
+      "height": 69
+    },
+    {
+      "key": "c",
+      "letter": "C",
+      "label": "Manufacturing note",
+      "text": "DIMENSIONS APPLY AFTER FINISH.",
+      "source": "/evidence-c.png",
+      "width": 366,
+      "height": 45
+    },
+    {
+      "key": "d",
+      "letter": "D",
+      "label": "Material",
+      "text": "ALUMINIUM ALLOY 5083-H111",
+      "source": "/evidence-d.png",
+      "width": 327,
+      "height": 44
+    }
+  ]
+}
