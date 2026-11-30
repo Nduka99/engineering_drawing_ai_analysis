@@ -32,7 +32,7 @@
     "prettier-plugin-astro": "1.1.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.71.1",
-    "wrangler": "4.149.0"
+    "wrangler": "4.169.1"
   },
   "overrides": {
     "playwright-core": "1.64.0"
