@@ -109,8 +109,15 @@ def review_issues(
     return issues
 
 
-def read_selectable(data: bytes, index: dict[str, Any], catalogue: dict[str, Any]) -> Report:
-    """Assemble the normal checklist with the character reader and no OCR service."""
+def read_selectable(
+    data: bytes,
+    index: dict[str, Any],
+    catalogue: dict[str, Any],
+    role_url: str | None = None,
+) -> Report:
+    """Assemble the normal checklist with the character reader and no OCR service. When
+    `role_url` is given, undecided word elements (`to_classify`) are classified by the local
+    role model (`checklist.classify_roles`)."""
     digest = hashlib.sha256(data).hexdigest() if len(data) <= limits.MAX_BYTES else None
     page_count = 0
     pages: list[characters.Page] = []
@@ -134,6 +141,8 @@ def read_selectable(data: bytes, index: dict[str, Any], catalogue: dict[str, Any
                     pdf_page.close()
         result = checklist.from_pages(data, pages, [], index, catalogue)
         finish(result, tables, panels, index)
+        if role_url is not None:
+            checklist.classify_roles(result, role_url)
     except limits.Refused as error:
         return refused(str(error), digest, page_count)
     except (pdfium.PdfiumError, UnicodeError):

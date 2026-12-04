@@ -57,6 +57,18 @@ def test_an_ultrasonic_class_after_the_practice_that_replaced_its_standard(cited
     assert read(text) == [("ultrasonic", "type", "II"), ("ultrasonic", "class", "AAA")]
 
 
+def test_jsc_wrought_metal_ultrasonic_and_penetrant_specs_anchor_their_classes() -> None:
+    assert read("PERFORM CLASS A ULTRASONIC INSPECTION PER JSC PRC-6504") == [
+        ("ultrasonic", "class", "A")
+    ]
+    assert read("TYPE I, LEVEL 3 PER JSC PRC-6506") == [
+        ("penetrant", "type", "I"),
+        ("penetrant", "sensitivity level", "3"),
+    ]
+    # A bare LEVEL without an anchoring penetrant document never self-anchors.
+    assert read("TYPE I, LEVEL 3") == []
+
+
 @pytest.mark.parametrize(
     "text",
     [

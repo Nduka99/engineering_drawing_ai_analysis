@@ -219,3 +219,45 @@ def test_the_application_blocks_entries_are_sheet_text_and_a_material_stays_an_i
     assert items == [("title block", "AL 6082-T6")]
     assert ("application", "7758361") in aside
     assert ("application", "TEST STAND 40") in aside
+
+
+def test_opt_in_classify_roles_routes_entries_and_stays_fail_safe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    req = entry("DEBURR ALL EDGES", "", chars_of(["DEBURR", "ALL", "EDGES"]))
+    req["kind"] = "for role"
+    sheet = entry("SYNTHETIC DRAWING - NOT A REAL PART", "", chars_of(["SYNTHETIC"]))
+    sheet["kind"] = "for role"
+    fault = entry("UNDECIDED NOTE", "", chars_of(["UNDECIDED"]))
+    fault["kind"] = "for role"
+    result: checklist.Checklist = {
+        "lists": {
+            "items": [],
+            "to_classify": [req, sheet, fault],
+            "sheet_text": [],
+            "waits": [],
+            "dropped": [],
+        },
+        "not_read": [],
+        "links": [],
+        "symbols": [],
+        "sheet": {"defaults": general_tolerances.defaults([]), "revisions": [], "findings": []},
+    }
+
+    def fake_role(url: str, text: str) -> tuple[str, list[str], str]:
+        if text == "DEBURR ALL EDGES":
+            return ("requirement", ["part requirement"], "")
+        if "SYNTHETIC" in text:
+            return ("sheet text", ["synthetic marking"], "")
+        return ("requirement", [], "server unreachable")
+
+    labeller = pytest.importorskip("drawing_reader.labeller")
+
+    monkeypatch.setattr(labeller, "role", fake_role)
+    failures = checklist.classify_roles(result, "http://127.0.0.1:0")
+    assert [e["text"] for e in result["lists"]["items"]] == ["DEBURR ALL EDGES"]
+    assert [e["text"] for e in result["lists"]["sheet_text"]] == [
+        "SYNTHETIC DRAWING - NOT A REAL PART"
+    ]
+    assert [e["text"] for e in result["lists"]["to_classify"]] == ["UNDECIDED NOTE"]
+    assert len(failures) == 1 and "server unreachable" in failures[0]

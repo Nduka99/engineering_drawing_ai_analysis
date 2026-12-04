@@ -42,6 +42,17 @@ least 0.90 and recall of at least 0.80 on synthetic drawings (0.60 on real ones)
 The evaluation records, answer keys and plans are kept private with the development notes, as
 they hold the held-out keys; the figures above are copied from them.
 
+In follow-up separation testing that supplies ground-truth text lines directly to the drafting
+rules (no model in the loop), the vector reader returned 0 wrong items and found 13,076 of 13,080
+requirements (99.97%) across 400 unseen synthetic sheets across five layouts. On 50 fresh scanned
+sheets, skewed-cell levelling, enclosed-flag outline detection and inline symbol reading reached
+99.5% recall on ground-truth lines (with 0 misses and 0 wrong items on two layouts), showing that
+122 of the 130 remaining misses on those scans come from the OCR text detector rather than the
+drafting rules. Evidence cropping also handles rotated PDFs (verified across rotated NIST test
+drawings), and the readers now join separated lowercase diameter symbols (`ø`), recognise `JPR`
+citations and `PRC-6504` / `PRC-6506` inspection specs, and classify spanning revision-block
+headers as sheet text.
+
 ## Run the web service
 
 Needs Python 3.13 with [uv](https://docs.astral.sh/uv/), and Node 24 for the interface.

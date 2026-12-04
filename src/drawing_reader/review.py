@@ -109,20 +109,21 @@ def sentence(entry: checklist.Entry) -> str:
 
 
 def crop_box(box: Box, size: tuple[float, float], image: tuple[int, int]) -> tuple[int, ...]:
-    """A page box (points from the bottom) as image pixels from the top, padded, on the page."""
+    """A page box (points from the bottom) as image pixels from the top, padded and clamped to
+    a valid non-empty rectangle inside the rendered page."""
     left, bottom, right, top = box
     width, height = size
     px, py = image
-    return (
-        max(0, math.floor((left - PADDING) * px / width)),
-        max(0, math.floor((height - top - PADDING) * py / height)),
-        min(px, math.ceil((right + PADDING) * px / width)),
-        min(py, math.ceil((height - bottom + PADDING) * py / height)),
-    )
+    x0 = max(0, min(px - 1, math.floor((left - PADDING) * px / width)))
+    y0 = max(0, min(py - 1, math.floor((height - top - PADDING) * py / height)))
+    x1 = max(x0 + 1, min(px, math.ceil((right + PADDING) * px / width)))
+    y1 = max(y0 + 1, min(py, math.ceil((height - bottom + PADDING) * py / height)))
+    return (x0, y0, x1, y1)
 
 
 def crops(data: bytes, entries: list[checklist.Entry]) -> list[str]:
-    """Each entry's evidence: the drawing round its box, rendered from the file as uploaded."""
+    """Each entry's evidence: the drawing round its box, rendered in unrotated page space to
+    match the character reader's boxes and turned upright for display."""
     found = []
     with limits.open_pdf(data) as document:
         renders: dict[int, Any] = {}
@@ -130,12 +131,20 @@ def crops(data: bytes, entries: list[checklist.Entry]) -> list[str]:
             number = entry["page"]
             if number not in renders:
                 page = document[number - 1]
+                rotation = page.get_rotation() % 360
+                page.set_rotation(0)
                 width, height = page.get_size()
                 limits.check_render(width, height, 72 * SCALE)
-                renders[number] = (page.get_size(), page.render(scale=SCALE).to_pil())
+                renders[number] = ((width, height), page.render(scale=SCALE).to_pil(), rotation)
                 page.close()
-            size, image = renders[number]
+            size, image, rotation = renders[number]
             excerpt = image.crop(crop_box(entry["box"], size, image.size))
+            if rotation == 90:
+                excerpt = excerpt.rotate(-90, expand=True)
+            elif rotation == 180:
+                excerpt = excerpt.rotate(180)
+            elif rotation == 270:
+                excerpt = excerpt.rotate(90, expand=True)
             output = io.BytesIO()
             excerpt.save(output, format="PNG", optimize=True)
             found.append("data:image/png;base64," + base64.b64encode(output.getvalue()).decode())

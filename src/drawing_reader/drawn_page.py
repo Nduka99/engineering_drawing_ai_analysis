@@ -438,9 +438,12 @@ def page_passes(
     # Taken before reading again, which removes the stroked line work from the page. The page's
     # rotation is 0 now (`boxes.render`), so its line work lies in the render's own frame.
     ink = None
+    scan_regions = [0]
     if has_line_work(pdf_page):
         ink = symbol_slots.page_ink(pdf_page, grey, page["number"])
         lines = [with_symbols(line, ink, page["size"][1]) for line in lines]
+    else:
+        lines = [with_scan_symbols(line, grey, page["number"], scan_regions) for line in lines]
     again = reread(document, page, loaded, second, bias, lines)
     scanned = not has_line_work(pdf_page)
     if again is None:
@@ -493,6 +496,36 @@ def with_symbols(line: Line, ink: symbol_slots.Ink, height: float) -> Line:
     if first_set is None or second_set is None:
         return line
     if not symbol_slots.leads_values(first_set, symbols):
+        return line
+    if not drawn_text.agreed(first_set, second_set):
+        return line
+    if line["way"] is None:
+        firsts = list(line["first"])
+        seconds = list(line["second"])
+        firsts[way], seconds[way] = first_set, second_set
+        if drawn_text.kept_way(firsts, line["confidence"], seconds) != way:
+            return line
+    elif first_set == line["first"][way]:
+        return line
+    return {**line, "way": way, "with_symbols": [first_set, second_set]}
+
+
+def with_scan_symbols(line: Line, grey: np.ndarray, page: int, regions: list[int]) -> Line:
+    """`with_symbols` for a scanned page: segment ink columns inside the line's upright crop and
+    insert or replace dimension symbols where both `symbol_net` and `symbols` agree."""
+    way = line["way"] if line["way"] is not None else int(np.argmax(line["confidence"]))
+    second = line["second"][way]
+    if second is None:
+        return line
+    crop = crops.cut(grey, line["box"], line["turns"][way])
+    found, total = symbol_slots.scan_symbols_in(crop, page, regions)
+    if not found:
+        return line
+    first_set = symbol_slots.set_into(line["first"][way], found, total)
+    second_set = symbol_slots.set_into(second, found, total)
+    if first_set is None or second_set is None:
+        return line
+    if not symbol_slots.leads_values(first_set, found):
         return line
     if not drawn_text.agreed(first_set, second_set):
         return line

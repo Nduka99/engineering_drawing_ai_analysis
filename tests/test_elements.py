@@ -270,3 +270,49 @@ def test_the_lines_of_a_note_are_no_callout() -> None:
     first = obj("BREAK ALL", 0, 0, width=55)
     second = obj("SHARP EDGES", 0, -14, width=65)
     assert callouts(first, second) == {"BREAK ALL SHARP EDGES": False}
+
+
+def test_a_larger_standalone_diameter_symbol_joins_its_dimension_value() -> None:
+    # A drafter sets lowercase "ø" larger and shifted down so its circle aligns with digits.
+    sym = obj("ø ", 101.9, 258.34, size=5.99, width=3.8)
+    val = obj(".218 ", 109.5, 259.66, size=4.09, width=8.8)
+    far = obj("ø", 300.0, 258.34, size=5.99, width=3.8)
+    page: Page = {"number": 1, "size": (600.0, 600.0), "objects": [sym, val, far], "chars": []}
+    found = {e["text"]: e["size"] for e in page_elements(page)}
+    assert "ø .218" in found
+    assert found["ø .218"] == pytest.approx(4.09)
+    assert "ø" in found  # unrelated diameter symbol stays apart
+
+
+def test_numbered_notes_measured_large_stay_apart_by_their_numbers() -> None:
+    size = 11.6
+    lines = [
+        obj("NOTES:", 1, 20, size),
+        obj("1.", 0, 0, size),
+        obj("MATERIAL: BRASS CZ121.", 22, 0, size),
+        obj("2.", 0, -20, size),
+        obj("STRESS RELIEVE AFTER MACHINING.", 22, -20, size),
+    ]
+    assert texts(*lines) == {
+        "NOTES:",
+        "1.",
+        "MATERIAL: BRASS CZ121.",
+        "2.",
+        "STRESS RELIEVE AFTER MACHINING.",
+    }
+
+
+def test_a_numbered_notes_continuation_still_joins_it() -> None:
+    lines = [
+        obj("1.", 0, 0),
+        obj("IDENTIFY WITH DRAWING NUMBER", 22, 0),
+        obj("AND REVISION.", 22, -14),
+    ]
+    assert texts(*lines) == {"1.", "IDENTIFY WITH DRAWING NUMBER AND REVISION."}
+
+
+def test_a_number_joined_to_its_note_starts_the_note() -> None:
+    size = 11.6
+    first = obj("1. MATERIAL: BRASS CZ121.", 0, 0, size)
+    second = obj("2. DEBURR ALL EDGES.", 0, -20, size)
+    assert texts(first, second) == {"1. MATERIAL: BRASS CZ121.", "2. DEBURR ALL EDGES."}

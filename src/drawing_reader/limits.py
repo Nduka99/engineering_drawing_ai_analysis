@@ -39,6 +39,8 @@ MAX_BOXES = 3_000
 # about 0.2 s, and the line-work reader compares every line in a region with every other.
 MAX_SYMBOL_REGIONS = 400  # per page: about 80 s of pixel reading
 MAX_REGION_POINTS = 2_000  # stroked line-work points in one region
+# Regions of paper a scanned page's ink encloses (letters' counters, cells, outlines).
+MAX_ENCLOSED_REGIONS = 20_000
 
 
 class Refused(ValueError):
@@ -127,3 +129,9 @@ def check_region_points(count: int, number: int) -> None:
     limit."""
     if count > MAX_REGION_POINTS:
         raise Refused(f"a symbol drawn on page {number} holds {count:,} points of line work")
+
+
+def check_enclosed_regions(count: int, number: int) -> None:
+    """Refuse a scanned page whose ink encloses more regions of paper than the limit."""
+    if count > MAX_ENCLOSED_REGIONS:
+        raise Refused(f"page {number} encloses over {MAX_ENCLOSED_REGIONS:,} regions")

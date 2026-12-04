@@ -563,7 +563,9 @@ def scan_leading_symbols(
                 {"text": symbol["text"], "box": symbol["box"], "visible": True, "obj": len(objects)}
             )
             objects.append(symbol)
-            plane = {**plane, "start": box[0]}
+            # Advance `start` to the symbol's own left ink edge (undoing PAD), not PAD samples
+            # further left, so a preceding symbol (such as ⌴ right before ⌀) keeps its right margin.
+            plane = {**plane, "start": min(plane["start"], box[0] + PAD * (72 / DPI))}
     return {**page, "objects": objects, "chars": chars}, readings
 
 
@@ -612,10 +614,15 @@ def scan_group(
     if rules:
         wall = max(rule[2] for rule in rules)
         pieces = [p for p in pieces if p not in rules and p[0] >= wall]
-    # Ink cut by the window's far side continues beyond it, and a symbol leading the text starts
-    # within the window (LEAD), so such ink is another symbol's or a line's: joined to this group
-    # it widens the region over the next symbol, which is then cut through.
-    pieces = [p for p in pieces if p[0] > region[0] + step]
+    # Ink cut by the far left edge continues beyond the window; on the near right edge, drop
+    # only thin slivers (< 0.25 em wide) clipped off the following text's thickened left edge,
+    # keeping wide symbols (such as ⌲ or ⌳) whose tip comes close to the text.
+    pieces = [
+        p
+        for p in pieces
+        if p[0] > region[0] + step
+        and not (p[2] >= plane["start"] - step and p[2] - p[0] < 0.25 * size)
+    ]
     if not pieces:
         return None
     nearest = max(pieces, key=lambda piece: piece[2])
@@ -630,9 +637,11 @@ def scan_group(
     box = (
         min(p[0] for p in group) - PAD * step,
         min(p[1] for p in group) - PAD * step,
-        min(max(p[2] for p in group) + PAD * step, plane["start"]),
+        min(max(p[2] for p in group) + PAD * step, plane["start"] - step),
         max(p[3] for p in group) + PAD * step,
     )
+    if box[2] <= box[0]:
+        return None
     for centre in in_basis(centres, plane["basis"]):
         if box[0] <= centre[0] <= box[2] and box[1] <= centre[1] <= box[3]:
             return None
@@ -649,6 +658,13 @@ def scan_read(rendered: Render, box: Box, basis: Basis, page: int, view: drawn.V
     fresh scans with symbols on 16 planes it kept 118 right and none wrong,
     where the traced strokes kept 45 right and 3 wrong."""
     region = raster_cells.cleared(ink(rendered, box, basis, []))
+    # If the symbol's right margin was clamped against the following character, allow one-pixel
+    # right padding so cleared() does not erase the symbol itself as a cell border.
+    if int(region.sum()) == 0:
+        raw = ink(rendered, box, basis, [])
+        if int(raw.sum()) > 0:
+            padded = np.pad(raw, ((0, 0), (0, 2)), constant_values=False)
+            region = raster_cells.cleared(padded)[:, :-2]
     pixel: symbols.Reading = {"character": None, "score": math.inf, "margin": 0.0, "ranked": []}
     lines = None
     net = None

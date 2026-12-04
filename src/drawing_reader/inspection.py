@@ -31,13 +31,13 @@ from typing import TypedDict
 from drawing_reader import citations
 
 DOCUMENTS = {
-    "penetrant": {"MIL-I-25135", "MIL-STD-6866", "MIL-STD-271"},
-    "ultrasonic": {"MIL-STD-2154", "AMS-STD-2154", "ASTM E2375"},
+    "penetrant": {"MIL-I-25135", "MIL-STD-6866", "MIL-STD-271", "PRC-6506"},
+    "ultrasonic": {"MIL-STD-2154", "AMS-STD-2154", "ASTM E2375", "PRC-6504"},
 }
 KEYS = {
     "type": r"TYPE",
     "method": r"METHOD",
-    "sensitivity level": r"SENSITIVITY +LEVEL",
+    "sensitivity level": r"(?:SENSITIVITY +)?LEVEL",
     "form": r"FORM",
     "class": r"CLASS",
 }
@@ -69,6 +69,10 @@ PATTERNS = {
     for system, values in VALUES.items()
 }
 NDE = re.compile(r"(?<![A-Za-z])(?P<value>(?i:STANDARD|SPECIAL))(?: +(?i:LEVEL))? +NDE(?![A-Za-z])")
+SENSITIVITY_VALUE = VALUES["penetrant"]["sensitivity level"]
+SENSITIVITY_ANCHOR = re.compile(
+    rf"(?<![A-Za-z])(?i:SENSITIVITY +LEVEL) +(?P<value>{SENSITIVITY_VALUE}){ENDS}"
+)
 HALF = {"1/2", "½"}
 
 
@@ -110,9 +114,7 @@ def anchors_in(text: str) -> list[tuple[int, str]]:
         for system, documents in DOCUMENTS.items():
             if cited["number"] in documents:
                 anchors.append((cited["start"], system))
-    levels = PATTERNS.get("penetrant", {}).get("sensitivity level")
-    if levels is not None:
-        anchors.extend((match.start(), "penetrant") for match in levels.finditer(text))
+    anchors.extend((match.start(), "penetrant") for match in SENSITIVITY_ANCHOR.finditer(text))
     return anchors
 
 

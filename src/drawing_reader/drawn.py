@@ -44,6 +44,7 @@ SNAP = 3.0  # pt
 JOIN = 3.0  # pt
 MEET = 3.0  # pt
 TOUCH = 1.0  # pt: how close two cells' sides must be to share one
+MIN_NEIGHBOUR = 0.6  # ems: a sliver thinner than this is a crossing line, not a sibling cell
 FLAG_SIDES = (3, 5)  # a flag's outline: a triangle or a pennant (KSC-GP-435 2.6 k)
 FRAME_ACROSS = 5.0  # ems: the most a framing cell or outline may measure across its text
 DIRECTIONS = 6  # the most line directions taken around a text, so at most 15 pairs
@@ -248,12 +249,14 @@ def edge(vertical: bool, at: float, start: float, end: float) -> Edge:
     return {"vertical": vertical, "at": at, "start": start, "end": end}
 
 
-def straight(a: tuple[float, float], b: tuple[float, float]) -> list[Edge]:
-    """The segment from a to b as an edge, if it is horizontal or vertical and long enough."""
+def straight(a: tuple[float, float], b: tuple[float, float], scale: float = 1.0) -> list[Edge]:
+    """The segment from a to b as an edge, if it is horizontal or vertical and long enough.
+    `scale` is the sine of the angle between oblique basis axes, so STRAIGHT always measures
+    perpendicular stray in page points."""
     dx, dy = abs(b[0] - a[0]), abs(b[1] - a[1])
-    if dx <= STRAIGHT and dy >= MIN_EDGE:
+    if dx * scale <= STRAIGHT and dy >= MIN_EDGE:
         return [edge(True, (a[0] + b[0]) / 2, min(a[1], b[1]), max(a[1], b[1]))]
-    if dy <= STRAIGHT and dx >= MIN_EDGE:
+    if dy * scale <= STRAIGHT and dx >= MIN_EDGE:
         return [edge(False, (a[1] + b[1]) / 2, min(a[0], b[0]), max(a[0], b[0]))]
     return []
 
@@ -487,9 +490,10 @@ def basis_cells(frames: Frames, first: float, second: float) -> list[Box]:
     key = (round(first, 2), round(second, 2))
     if key not in frames["cells"]:
         along, across = unit(first), unit(second)
+        sine = abs(along[0] * across[1] - along[1] * across[0])
         edges = []
         for a, b in frames["segments"]:
-            edges.extend(straight(in_basis(a, along, across), in_basis(b, along, across)))
+            edges.extend(straight(in_basis(a, along, across), in_basis(b, along, across), sine))
         limits.check_edges(len(edges), frames["page"])
         frames["work"] += len(edges) * len(edges)
         limits.check_framing(frames["work"], frames["page"])
@@ -508,9 +512,30 @@ def in_basis(point: Point, along: Point, across: Point) -> Point:
     return ((x * across[1] - y * across[0]) / det, (along[0] * y - along[1] * x) / det)
 
 
-def lone(cell: Box, cells: list[Box]) -> bool:
-    """Whether no other cell shares a side with this one."""
-    return not any(other != cell and share_side(cell, other) for other in cells)
+def lone(cell: Box, cells: list[Box], min_side: float = 0.0, sine: float = 1.0) -> bool:
+    """Whether no sibling cell shares a side with this one. A sliver thinner than `min_side`
+    cannot hold text or a symbol (a crossing extension line), and a single strictly larger cell
+    extending past the shared side beyond SNAP is an adjacent cavity (e.g. between dimension
+    lines), not a sibling compartment of a tolerance frame or table."""
+    siblings = []
+    for other in cells:
+        if other == cell or not share_side(cell, other):
+            continue
+        width = (other[2] - other[0]) * sine
+        height = (other[3] - other[1]) * sine
+        if min(width, height) < min_side:
+            continue
+        siblings.append(other)
+    if not siblings:
+        return True
+    if len(siblings) >= 2:
+        return False
+    other = siblings[0]
+    side_x = abs(cell[2] - other[0]) <= TOUCH or abs(other[2] - cell[0]) <= TOUCH
+    side_y = abs(cell[3] - other[1]) <= TOUCH or abs(other[3] - cell[1]) <= TOUCH
+    fits_y = other[1] >= cell[1] - SNAP and other[3] <= cell[3] + SNAP
+    fits_x = other[0] >= cell[0] - SNAP and other[2] <= cell[2] + SNAP
+    return not ((side_x and fits_y) or (side_y and fits_x))
 
 
 def share_side(cell: Box, other: Box) -> bool:
@@ -568,7 +593,7 @@ def framed(box: Box, size: float, frames: Frames) -> Framed | None:
                 continue
             area = (cell[2] - cell[0]) * high
             if best is None or area < best[0]:
-                kind = "box" if lone(cell, found) else "group"
+                kind = "box" if lone(cell, found, MIN_NEIGHBOUR * size, sine) else "group"
                 basis = (round(first, 2), round(second, 2))
                 best = (area, {"kind": kind, "basis": basis, "cell": cell, "outline": None})
     for outline in frames["outlines"]:

@@ -54,6 +54,7 @@ from drawing_reader import (
     inspection,
     limits,
     materials,
+    raster_cells,
     revisions,
     sheet_graph,
     structure,
@@ -308,12 +309,21 @@ def located(entry: Entry, chars: list[Char], index: CharIndex) -> bool:
 
 
 def block_boxes(data: bytes, checks: list[revisions.Check]) -> list[tuple[int, Box]]:
-    """Each revision block's page and its outline in page space, as entries' boxes are given."""
+    """Each revision block's page and its full outline (including any spanning title banner cell
+    directly above the columns) in page space, as entries' boxes are given."""
     document = limits.open_pdf(data)
     boxes = []
+    frames: dict[int, raster_cells.CellFrame] = {}
     for check in checks:
-        view = drawn.page_view(document[check["page"] - 1])
-        boxes.append((check["page"], drawn.unturned(check["history"]["box"], view)))
+        number = check["page"]
+        page = document[number - 1]
+        view = drawn.page_view(page)
+        if number not in frames:
+            frames[number] = raster_cells.page_cell_frame(page, number, view)
+        cell_frame = frames[number]
+        full = revisions.block_box(check["history"], cell_frame["cells"])
+        full = raster_cells.unlevel_box(full, cell_frame)
+        boxes.append((number, drawn.unturned(full, view)))
     return boxes
 
 
@@ -375,6 +385,37 @@ def decided_kind(entry: Entry, defaults: gt.Defaults) -> str | None:
     if PROJECTION.fullmatch(" ".join(entry["text"].split())):
         return "projection"
     return None
+
+
+def classify_roles(result: Checklist, url: str) -> list[str]:
+    """Opt-in role classification for undecided word elements (`to_classify`).
+
+    Each entry's text is sent alone to a local role model. An entry judged sheet text moves to
+    `sheet_text`; a requirement moves to `items` as a note. Any server, import or schema failure
+    leaves the entry in `to_classify` and records the error, never hiding an item.
+    """
+    try:
+        from drawing_reader import labeller
+    except ImportError:
+        return ["local role classifier is unavailable in this release"]
+    remaining: list[Entry] = []
+    failures: list[str] = []
+    for index, entry in enumerate(result["lists"]["to_classify"]):
+        judged, _, failure = labeller.role(url, entry["text"])
+        if failure:
+            failures.append(f"entry {index}: {failure}")
+            remaining.append(entry)
+            continue
+        if judged == "sheet text":
+            entry["kind"] = "sheet text"
+            entry["field"] = "role model"
+            result["lists"]["sheet_text"].append(entry)
+        else:
+            entry["kind"] = "note"
+            entry["field"] = "note"
+            result["lists"]["items"].append(entry)
+    result["lists"]["to_classify"] = remaining
+    return failures
 
 
 def findings(lists: dict[str, list[Entry]], catalogue: dict[str, Any]) -> list[str]:

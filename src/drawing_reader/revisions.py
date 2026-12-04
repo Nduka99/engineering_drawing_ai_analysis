@@ -269,6 +269,21 @@ def findings(history: History, title: str) -> list[Finding]:
     return found
 
 
+def block_box(history: History, cells: list[Box]) -> Box:
+    """The revision block's full outline, including a spanning title banner cell (such as
+    'REVISIONS' or 'ISSUE RECORD') sitting directly above its heading row."""
+    left, bottom, right, top = history["box"]
+    for cell in cells:
+        if (
+            abs(cell[1] - top) <= drawn.TOUCH
+            and abs(cell[0] - left) <= drawn.TOUCH
+            and abs(cell[2] - right) <= drawn.TOUCH
+            and cell[3] > top
+        ):
+            top = max(top, cell[3])
+    return (left, bottom, right, top)
+
+
 def check(data: bytes, elements: list[Element] | None = None) -> list[Check]:
     """Every revision block in the file, with its findings, judged on each page as displayed.
     `elements` are the file's elements when the caller has them (drawn text among them);
@@ -283,9 +298,13 @@ def check(data: bytes, elements: list[Element] | None = None) -> list[Check]:
     for number, page in enumerate(document, start=1):
         view = drawn.page_view(page)
         shown = [drawn.upright(e, view) for e in elements if e["page"] == number]
-        boxes = [drawn.turned(c, view) for c in raster_cells.page_cells(page, number)]
-        title = title_revision(drawn.fields(number, boxes, shown))
-        for history in histories(number, boxes, shown):
+        cell_frame = raster_cells.page_cell_frame(page, number, view)
+        if cell_frame["degrees"] != 0.0:
+            compared: list[Element] = [raster_cells.level_element(e, cell_frame) for e in shown]
+        else:
+            compared = shown
+        title = title_revision(drawn.fields(number, cell_frame["cells"], compared))
+        for history in histories(number, cell_frame["cells"], compared):
             found.append(
                 {
                     "page": number,

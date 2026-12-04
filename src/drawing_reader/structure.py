@@ -108,10 +108,12 @@ def read(data: bytes, elements: list[Element], numbering: bool = True) -> list[I
     found = []
     for number, page in enumerate(document, start=1):
         view = drawn.page_view(page)
-        cells = [drawn.turned(c, view) for c in raster_cells.page_cells(page, number)]
+        cell_frame = raster_cells.page_cell_frame(page, number, view)
         frames = raster_cells.page_frames(page, number, view)
         shown = [drawn.upright(e, view) for e in elements if e["page"] == number]
-        for result in joined_callouts(page_items(number, cells, frames, shown, numbering)):
+        for result in joined_callouts(
+            page_items(number, cell_frame["cells"], frames, shown, numbering, cell_frame)
+        ):
             result["box"] = drawn.unturned(result["box"], view)
             found.append(result)
     return found
@@ -171,11 +173,20 @@ def page_items(
     frames: drawn.Frames,
     elements: list[Element],
     numbering: bool = True,
+    cell_frame: raster_cells.CellFrame | None = None,
 ) -> list[Item]:
     found: list[Item] = []
     taken: list[Element] = []
-    for field in drawn.fields(page, cells, elements):
-        label, value = field["label"], field["value"]
+    if cell_frame is not None and cell_frame["degrees"] != 0.0:
+        compared: list[Element] = [raster_cells.level_element(e, cell_frame) for e in elements]
+        origin = {id(comp): orig for comp, orig in zip(compared, elements, strict=True)}
+        field_cells = cell_frame["cells"]
+    else:
+        compared = elements
+        origin = {id(e): e for e in elements}
+        field_cells = cells
+    for field in drawn.fields(page, field_cells, compared):
+        label, value = origin[id(field["label"])], origin[id(field["value"])]
         heading = " ".join(label["text"].upper().split())
         kind = "application" if heading in APPLICATION_HEADINGS else "title block"
         held = item(kind, label["text"], value["text"], page, value["box"])
@@ -188,7 +199,22 @@ def page_items(
     left = [e for e in elements if not any(e is t for t in taken)]
     if numbering:
         flags = [o for o in frames["outlines"] if drawn.sides(o) in drawn.FLAG_SIDES]
-        notes, used = numbered_notes(page, left, flags)
+        if cell_frame is not None and cell_frame["degrees"] != 0.0:
+            left_cmp: list[Element] = [raster_cells.level_element(e, cell_frame) for e in left]
+            left_orig = {id(c): o for c, o in zip(left_cmp, left, strict=True)}
+            lvl_flags = [
+                [
+                    raster_cells.rotate_point(p, cell_frame["centre"], -cell_frame["degrees"])
+                    for p in o
+                ]
+                for o in flags
+            ]
+            notes, used_cmp = numbered_notes(page, left_cmp, lvl_flags)
+            for note_item in notes:
+                note_item["box"] = raster_cells.unlevel_box(note_item["box"], cell_frame)
+            used = [left_orig[id(u)] for u in used_cmp]
+        else:
+            notes, used = numbered_notes(page, left, flags)
         found.extend(notes)
         left = [e for e in left if not any(e is u for u in used)]
     for element in left:

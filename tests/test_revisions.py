@@ -123,6 +123,8 @@ def test_a_ruled_block_is_read_by_its_columns_without_heading_words() -> None:
     assert found[0]["headings"] == ["W", "X", "Y", "Z"]
     # The heading row's top to the last row's bottom; the title cell above spans no column.
     assert found[0]["box"] == (100.0, 405.0, 430.0, 485.0)
+    # The full block outline extends up over the spanning title banner cell ("REVISIONS").
+    assert revisions.block_box(found[0], cells) == (100.0, 405.0, 430.0, 500.0)
 
 
 def test_initials_right_of_the_date_are_not_taken_for_the_letter() -> None:

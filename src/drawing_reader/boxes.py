@@ -75,11 +75,13 @@ def runs_of(row: np.ndarray) -> list[tuple[int, int]]:
     return [(int(s), int(e)) for s, e in zip(edges[::2], edges[1::2], strict=True)]
 
 
-def components(mask: np.ndarray) -> list[list[Run]]:
+def components(mask: np.ndarray, diagonal: bool = True) -> list[list[Run]]:
     """The 8-connected components of a boolean image, each as its row runs. Runs on adjacent
     rows join when their spans touch, diagonals included (union-find over run indices). Both
     rows' runs are sorted and disjoint, so one pass with a moving start finds every touching
-    pair."""
+    pair. With `diagonal` false the components are 4-connected (runs join only where their spans
+    overlap): the paper round 8-connected ink, which a thin slanted stroke still closes."""
+    reach = 0 if diagonal else 1
     parent: list[int] = []
 
     def root(index: int) -> int:
@@ -97,10 +99,10 @@ def components(mask: np.ndarray) -> list[list[Run]]:
             index = len(parent)
             parent.append(index)
             # A run above that ends before this one starts touches no later run either.
-            while first_open < len(above) and above[first_open][1] < start:
+            while first_open < len(above) and above[first_open][1] < start + reach:
                 first_open += 1
             scan = first_open
-            while scan < len(above) and above[scan][0] <= end:
+            while scan < len(above) and above[scan][0] <= end - reach:
                 one, other = root(index), root(above[scan][2])
                 if one != other:
                     parent[other] = one

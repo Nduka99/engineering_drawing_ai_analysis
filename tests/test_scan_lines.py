@@ -5,10 +5,21 @@ has them, and its drawn lines kinded by the same rules as a page that stores its
 from typing import Any
 
 import numpy as np
+import pypdfium2 as pdfium
+import pytest
 
-from drawing_reader import boxes, characters, checklist, drawn, drawn_page, limits, raster_cells
+from drawing_reader import (
+    boxes,
+    characters,
+    checklist,
+    drawn,
+    drawn_page,
+    limits,
+    raster_cells,
+    sheet_pdf,
+)
 from drawing_reader.characters import Box
-from pdf_pages import Drawn, blank_pdf, paths_pdf
+from pdf_pages import Drawn, add_text, blank_pdf, paths_pdf, saved
 
 K = boxes.DPI / 72  # pixels per point
 WIDTH, HEIGHT = 400.0, 300.0
@@ -173,3 +184,63 @@ def test_a_scanned_pages_drawn_lines_are_kinded_by_the_same_rules() -> None:
     scan = listed(blank_pdf(1, WIDTH, HEIGHT), texts)
     assert scan == listed(paths_pdf(far_line, WIDTH, HEIGHT), texts)
     assert ("items", "25 ±0.1", "dimension") in scan
+
+
+def turned_point(x: float, y: float, degrees: float) -> tuple[float, float]:
+    """Where a page point lies once the page is turned anticlockwise about its centre."""
+    a = np.radians(degrees)
+    dx, dy = x - WIDTH / 2, y - HEIGHT / 2
+    return (
+        WIDTH / 2 + dx * np.cos(a) - dy * np.sin(a),
+        HEIGHT / 2 + dx * np.sin(a) + dy * np.cos(a),
+    )
+
+
+def turned_object(obj: Any, degrees: float) -> Any:
+    """A text object as it lies on the page turned by `degrees`, as a scan's drawn text does."""
+    corners = [turned_point(x, y, degrees) for x, y in obj["corners"]]
+    a = np.radians(degrees)
+    xs, ys = [x for x, _ in corners], [y for _, y in corners]
+    return {
+        **obj,
+        "text": obj["text"].strip(),
+        "corners": corners,
+        "origin": turned_point(obj["origin"][0], obj["origin"][1], degrees),
+        "direction": (float(np.cos(a)), float(np.sin(a))),
+        "up": (float(-np.sin(a)), float(np.cos(a))),
+        "box": (min(xs), min(ys), max(xs), max(ys)),
+    }
+
+
+def rectangle_of(box: Box) -> Drawn:
+    left, bottom, right, top = box
+    corners = [(left, bottom), (right, bottom), (right, top), (left, top)]
+    return {"points": corners, "closed": True, "stroke": True}
+
+
+@pytest.mark.parametrize("degrees", [-1.5, 1.5])
+def test_on_a_skewed_scan_each_value_pairs_with_its_own_label(degrees: float) -> None:
+    fields = [
+        ("TITLE", "BASE PLATE"),
+        ("OWNER", "SYNTHETIC SAMPLE LTD"),
+        ("MATERIAL", "BRASS CZ121"),
+        ("FINISH", "NONE"),
+    ]
+    rows = [(50.0, 172.0 - 28.0 * (i + 1), 350.0, 172.0 - 28.0 * i) for i in range(4)]
+    document = pdfium.PdfDocument(paths_pdf([rectangle_of(box) for box in rows], WIDTH, HEIGHT))
+    page = document[0]
+    for (label, value), (left, bottom, _, top) in zip(fields, rows, strict=True):
+        add_text(document, page, {"text": label, "x": left + 3, "y": top - 8, "size": 6.0})
+        add_text(document, page, {"text": value, "x": left + 40, "y": bottom + 6, "size": 10.0})
+    page.gen_content()
+    vector = saved(document)
+    with pdfium.PdfDocument(vector) as drawn_document:
+        ink = boxes.render(drawn_document[0]) < 128
+    scan = sheet_pdf.image_pdf(np.where(raster_cells.turned(ink, degrees), 0, 255).astype(np.uint8))
+    objects = [turned_object(o, degrees) for o in characters.read(vector)[0]["objects"]]
+    found: drawn_page.Drawn = {"page": 1, "objects": objects, "unread": []}
+    result = checklist.from_pages(scan, characters.read(scan), [found], INDEX, CATALOGUE)
+    pairs = sorted(
+        (e["field"], e["text"]) for e in result["lists"]["items"] if e["kind"] == "title block"
+    )
+    assert pairs == sorted(fields)

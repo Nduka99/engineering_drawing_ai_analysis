@@ -43,8 +43,10 @@ cells and letters come out as separate elements.
 """
 
 import math
+import re
 from bisect import bisect_left
 from collections.abc import Callable, Iterator, Sequence
+from functools import partial
 from typing import TypedDict
 
 from drawing_reader.characters import Box, Char, Page, Point, TextObject
@@ -58,6 +60,15 @@ LEADING = 1.75  # em
 SPACE = 0.2  # em: a gap at least this wide between two objects is a space
 STACKED = 0.5  # of the shorter object's length
 STACK = 1.0  # em: how far apart the two lines of a stacked tolerance may stand
+DIAMETER_SYMBOLS = {"⌀", "Ø", "ø", "∅"}
+LEADING_NUMBER = re.compile(r"\.?\d")
+SYMBOL_GAP = 0.8  # em of the larger object: space between a standalone diameter sign and its value
+# A note list numbers each note where it starts: a stopped number ("2.") just before the note's
+# first line, or joined to it ("2. DEBURR"). A bare number is left out: beside a line it is as
+# often a flag's or a dimension's.
+NOTE_NUMBER = re.compile(r"\d{1,2}\.")
+NUMBERED = re.compile(r"\d{1,2}\. +\S")
+BESIDE = 6.0  # ems: how far before its note a number may end (as `structure.BESIDE`)
 
 
 class Element(TypedDict):
@@ -106,13 +117,15 @@ def page_elements(page: Page) -> list[Element]:
         spots = held_in_gaps([(objects[index], letters.get(index, [])) for index in members])
         reach = max(BASELINE * max(spot["obj"]["size"] for spot in spots), run_spread(spots))
         groups = clusters(spots, reach, same_line_or_run)
-        lines = with_stacked_tolerances([line_of(group) for group in groups])
+        lines = with_leading_symbols([line_of(group) for group in groups], objects[members[0]])
+        lines = with_stacked_tolerances(lines)
         reach = LEADING * max(line["size"] for line in lines)
         bordering: list[Line] = []
         for first, second in near_pairs(lines, reach):
             if borders(lines[first], lines[second]):
                 bordering.extend((lines[first], lines[second]))
-        for block in clusters(lines, reach, same_block):
+        starts = [line for line in lines if line["words"] and numbered(line, lines)]
+        for block in clusters(lines, reach, partial(same_note, starts=starts)):
             callout = any(line["words"] and any(line is b for b in bordering) for line in block)
             found.append(element(page["number"], block, callout))
     found.sort(key=lambda e: (-e["box"][3], e["box"][0]))
@@ -295,9 +308,14 @@ def run_spread(spots: list[Spot]) -> float:
     return spread
 
 
+def is_symbol_spot(spot: Spot) -> bool:
+    """Whether a spot is a GD&T symbol font object or a standalone diameter symbol."""
+    return spot["obj"]["symbol"] or spot["obj"]["text"].strip() in DIAMETER_SYMBOLS
+
+
 def em(spots: list[Spot]) -> float:
-    """The type size of text set together: its largest size not in a symbol font."""
-    sizes = [spot["obj"]["size"] for spot in spots if not spot["obj"]["symbol"]]
+    """The type size of text set together: its largest size not in a symbol font or lone symbol."""
+    sizes = [spot["obj"]["size"] for spot in spots if not is_symbol_spot(spot)]
     return max(sizes or [spot["obj"]["size"] for spot in spots])
 
 
@@ -394,6 +412,46 @@ def follows(value: Line, upper: Line, lower: Line) -> bool:
     return pair[0] > value["start"] and gap((value["start"], value["end"]), pair) <= GAP * size
 
 
+def line_mid_across(line: Line, reference: TextObject) -> float:
+    """The line's midpoint across the plane, from its spots' corners."""
+    lows, highs = [], []
+    for spot in line["spots"]:
+        low, high = extent(reference, spot["obj"]["corners"], 1)
+        lows.append(low)
+        highs.append(high)
+    return (min(lows) + max(highs)) / 2
+
+
+def with_leading_symbols(lines: list[Line], reference: TextObject) -> list[Line]:
+    """Join a standalone diameter symbol set larger/lower (e.g. lowercase ø sized up to match
+    digits) to the number-leading line immediately to its right on the same plane."""
+    mids = [line_mid_across(line, reference) for line in lines]
+    taken: set[int] = set()
+    joined: dict[int, Line] = {}
+    for index, sym in enumerate(lines):
+        if sym["text"].strip() not in DIAMETER_SYMBOLS:
+            continue
+        best: tuple[float, int] | None = None
+        for other_index, other in enumerate(lines):
+            if other_index == index or other_index in taken or other_index in joined:
+                continue
+            if not LEADING_NUMBER.match(other["text"].lstrip()):
+                continue
+            size = max(sym["size"], other["size"])
+            dx = other["start"] - sym["end"]
+            if not (-0.2 * size <= dx <= SYMBOL_GAP * size):
+                continue
+            if abs(mids[index] - mids[other_index]) > 0.5 * size:
+                continue
+            if best is None or dx < best[0]:
+                best = (dx, other_index)
+        if best is not None:
+            target = best[1]
+            joined[target] = line_of(sym["spots"] + lines[target]["spots"])
+            taken.add(index)
+    return [joined.get(index, line) for index, line in enumerate(lines) if index not in taken]
+
+
 def with_stacked_tolerances(lines: list[Line]) -> list[Line]:
     """The lines, each stacked tolerance joined to the value it follows. Only lines holding no
     word take part, and only lines near each other's baseline are compared."""
@@ -429,6 +487,29 @@ def same_block(first: Line, second: Line) -> bool:
     if abs(first["baseline"] - second["baseline"]) > LEADING * size:
         return False
     return gap((first["start"], first["end"]), (second["start"], second["end"])) <= GAP * size
+
+
+def numbered(line: Line, lines: list[Line]) -> bool:
+    """Whether a word line starts a numbered note: its text opens with a stopped note number, or
+    a line holding no word reads as one and ends at most BESIDE ems before it, level with it."""
+    if NUMBERED.match(line["text"]):
+        return True
+    size = line["size"]
+    for other in lines:
+        if other["words"] or not NOTE_NUMBER.fullmatch(other["text"].strip()):
+            continue
+        before = line["start"] - other["end"]
+        if 0 <= before <= BESIDE * size and abs(other["baseline"] - line["baseline"]) <= size:
+            return True
+    return False
+
+
+def same_note(first: Line, second: Line, starts: list[Line]) -> bool:
+    """`same_block`, except that a line starting a numbered note joins no line above it: on a
+    scan a line's type size is measured from its ink, up to 12% large, so notes set two ems
+    apart would otherwise fall within the 1.75-em leading."""
+    lower = first if first["baseline"] < second["baseline"] else second
+    return same_block(first, second) and not any(lower is start for start in starts)
 
 
 def borders(first: Line, second: Line) -> bool:

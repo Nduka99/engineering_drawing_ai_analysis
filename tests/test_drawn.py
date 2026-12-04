@@ -329,3 +329,55 @@ def test_only_a_stroked_undashed_path_is_line_work() -> None:
     assert not has([])
     assert not has([rectangle(10, 10, 90, 90, stroke=False, fill=True)])  # text as outlines
     assert not has([rectangle(10, 10, 90, 90, dashed=True)])  # hidden and centre lines
+
+
+def test_a_basic_box_beside_parallel_dimension_lines_stays_a_box() -> None:
+    # A basic dimension box set 2 pt left of its parallel vertical dimension line, with an
+    # adjacent witness line meeting another dimension line below it: snapping must not turn
+    # the empty gap between the dimension lines into a sibling cell of a group.
+    paths: list[Drawn] = [
+        rectangle(103.3, 157.1, 117.8, 175.3),  # basic box ("42")
+        rectangle(80.6, 124.8, 95.2, 139.6),  # basic box ("18")
+        {"points": [(78.7, 157.7), (102.8, 157.7)]},  # witness line
+        {"points": [(97.1, 106.7), (97.1, 157.7)]},  # inner dimension line (2 pt right of 18)
+        {"points": [(119.8, 106.7), (119.8, 225.7)]},  # outer dimension line (2 pt right of 42)
+        {"points": [(78.7, 106.7), (125.0, 106.7)]},  # bottom reference line
+    ]
+    frames = frames_of(paths)
+    assert frame_at((110.5, 166.0), frames) == "box"
+    assert frame_at((88.0, 132.0), frames) == "box"
+
+
+def test_a_basic_box_crossed_by_an_extension_line_leaving_a_sliver_stays_a_box() -> None:
+    # An unrelated horizontal extension line crosses 4 pt inside the top of a 15 pt basic box,
+    # leaving a sliver too narrow to hold text or a symbol (< 0.6 em).
+    paths: list[Drawn] = [
+        rectangle(100.0, 100.0, 115.0, 115.0),
+        {"points": [(95.0, 111.0), (160.0, 111.0)]},
+    ]
+    assert frame_at((107.5, 105.0), frames_of(paths)) == "box"
+
+
+def test_an_oblique_frame_near_a_slightly_turned_long_line_is_found() -> None:
+    # A long line at 91.74 degrees sets a local direction; a 15 pt frame side at 90.0 degrees
+    # joins it (0.46 pt lean) and must remain a valid edge in oblique axes (91.74, 149.15)
+    # because its perpendicular stray is unchanged by the basis angle.
+    frame_along = drawn.unit(149.15)
+    origin = (300.0, 200.0)
+
+    def point(a: float, b: float) -> tuple[float, float]:
+        return (origin[0] + a * frame_along[0], origin[1] + a * frame_along[1] + b)
+
+    paths: list[Drawn] = [
+        {"points": [point(0, 0), point(80, 0)]},
+        {"points": [point(0, 15), point(80, 15)]},
+    ]
+    for a in (0, 20, 60, 80):
+        paths.append({"points": [point(a, 0), point(a, 15)]})
+    # Long lines at 91.74 degrees passing nearby (longer than the 15 pt vertical frame dividers).
+    turn = drawn.unit(91.74)
+    for offset in (-20.0, -16.0):
+        start = (origin[0] + offset, origin[1] - 100.0)
+        end = (start[0] + 440.0 * turn[0], start[1] + 440.0 * turn[1])
+        paths.append({"points": [start, end]})
+    assert frame_at(point(40, 7.5), frames_of(paths)) == "group"

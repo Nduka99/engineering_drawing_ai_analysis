@@ -24,8 +24,8 @@ from fastapi import UploadFile
 from starlette.requests import Request
 
 from drawing_reader import app as service
-from drawing_reader import limits
-from pdf_pages import blank_pdf, locked_pdf, text_pdf
+from drawing_reader import limits, reader, review
+from pdf_pages import add_text, blank_pdf, locked_pdf, saved, text_pdf
 
 SECRET_NAME = "customer-part-7731.pdf"
 SECRET_TEXT = "PROPRIETARY BRACKET 4471"
@@ -334,3 +334,26 @@ def test_the_shipped_catalogue_is_the_default_and_holds_both_lists() -> None:
     catalogue = json.loads(service.CATALOGUE.read_text(encoding="utf-8"))
     assert len(catalogue["eccn_headings"]) > 600 and len(catalogue["uk_dual_use_entries"]) > 300
     assert limits.MAX_BYTES < service.MAX_REQUEST
+
+
+@pytest.mark.parametrize("angle", [0, 90, 180, 270])
+def test_rotated_pages_produce_valid_evidence_crops(angle: int) -> None:
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument.new()
+    page = document.new_page(612.0, 792.0)
+    add_text(
+        document, page, {"text": "1. BREAK ALL SHARP EDGES.", "x": 40.0, "y": 720.0, "size": 12.0}
+    )
+    page.gen_content()
+    page.set_rotation(angle)
+    data = saved(document)
+    index: dict[str, Any] = {"airbus": {}, "jsc": {}}
+    catalogue = json.loads(service.CATALOGUE.read_text(encoding="utf-8"))
+    report = reader.read_selectable(data, index, catalogue)
+    shown = review.review(data, report)
+    assert len(shown["items"]) >= 1
+    assert all(item["evidence"].startswith("data:image/png;base64,") for item in shown["items"])
+    # Clamping prevents invalid PIL crop coordinates even on out-of-bounds boxes.
+    box = review.crop_box((700.0, -50.0, 720.0, -40.0), (612.0, 792.0), (1224, 1584))
+    assert 0 <= box[0] < box[2] <= 1224 and 0 <= box[1] < box[3] <= 1584

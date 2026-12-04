@@ -33,6 +33,7 @@ FAMILIES: list[tuple[str, str, str, str]] = [
     ("Airbus", "Airbus", r"IGC ?(?P<n>\d{2}-\d{2}-\d{3})", "IGC{n}"),
     ("Airbus", "Airbus", r"QVA-Z(?P<n>\d{2}-\d{2}-\d{2})", "QVA-Z{n}"),
     ("NASA JSC", "NASA", r"(?:NASA/JSC |JSC )?PRC(?:- ?| )(?P<n>\d{4})(?P<rev>[A-Z])?", "PRC-{n}"),
+    ("NASA JSC", "NASA", r"JPR[ -]?(?P<n>\d{4}\.\d{1,2})(?P<rev>[A-Z])?", "JPR {n}"),
     (
         "NASA",
         "NASA",

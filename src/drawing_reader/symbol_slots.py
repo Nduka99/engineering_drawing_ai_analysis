@@ -23,7 +23,7 @@ from typing import Any, TypedDict
 
 import numpy as np
 
-from drawing_reader import drawn, drawn_symbols, limits
+from drawing_reader import boxes, drawn, drawn_symbols, limits, raster_cells, symbol_net, symbols
 from drawing_reader.characters import Point
 from drawing_reader.symbol_shapes import Subpath
 
@@ -156,3 +156,63 @@ def leads_values(text: str, symbols: dict[int, str]) -> bool:
         if following >= len(letters) or letters[following] not in VALUE:
             return False
     return True
+
+
+def scan_columns(crop: np.ndarray) -> list[np.ndarray]:
+    """Group non-speck ink components inside an upright scan crop into left-to-right character
+    columns (overlapping along x by at least one pixel), returning each column's boolean mask."""
+    dark = raster_cells.cleared(crop < raster_cells.INK)
+    if int(dark.sum()) == 0:
+        return []
+    parts: list[tuple[int, int, list[tuple[int, int, int]]]] = []
+    for component in boxes.components(dark):
+        if sum(end - start for _, start, end in component) < raster_cells.SPECK:
+            continue
+        left = min(start for _, start, _ in component)
+        right = max(end for _, _, end in component)
+        parts.append((left, right, component))
+    if not parts:
+        return []
+    parts.sort(key=lambda item: item[0])
+    groups: list[list[list[tuple[int, int, int]]]] = []
+    reach = -1
+    for left, right, component in parts:
+        if groups and left < reach:
+            groups[-1].append(component)
+            reach = max(reach, right)
+        else:
+            groups.append([component])
+            reach = right
+    masks: list[np.ndarray] = []
+    for group in groups:
+        c0 = min(start for comp in group for _, start, _ in comp)
+        c1 = max(end for comp in group for _, _, end in comp)
+        r0 = min(row for comp in group for row, _, _ in comp)
+        r1 = max(row for comp in group for row, _, _ in comp)
+        mask = np.zeros((r1 - r0 + 1, c1 - c0), dtype=bool)
+        for comp in group:
+            for row, start, end in comp:
+                mask[row - r0, start - c0 : end - c0] = True
+        masks.append(mask)
+    return masks
+
+
+def scan_symbols_in(crop: np.ndarray, page: int, regions: list[int]) -> tuple[dict[int, str], int]:
+    """Identify dimension symbols among a scan line's ink columns: run the fast classifier first
+    and confirm each candidate with the pixel template reader (agreement only, bounded by the
+    page's symbol-region limit)."""
+    cols = scan_columns(crop)
+    found: dict[int, str] = {}
+    for index, mask in enumerate(cols):
+        net = symbol_net.read(mask)
+        if net not in drawn_symbols.DIMENSION:
+            continue
+        regions[0] += 1
+        limits.check_symbol_regions(regions[0], page)
+        pixel = symbols.read(mask)
+        nearest = pixel["ranked"][0][0] if pixel["ranked"] else None
+        pixels = nearest if pixel["score"] <= symbols.MAX_SCORE else None
+        kept = drawn_symbols.kept_on_scan(pixels, net)
+        if kept in drawn_symbols.DIMENSION:
+            found[index] = kept
+    return found, len(cols)

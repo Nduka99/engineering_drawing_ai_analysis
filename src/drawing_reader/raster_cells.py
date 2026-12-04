@@ -36,6 +36,7 @@ import numpy as np
 
 from drawing_reader import boxes, drawn, limits
 from drawing_reader.characters import Box, Point
+from drawing_reader.elements import Element
 
 RUN = 1.8  # text heights: the least length of a cell side's run of ink
 BAND = 3  # pixel rows (or columns) a run may wander across: two degrees over 85 pixels
@@ -132,10 +133,25 @@ INK = 192  # grey below which a scan's pixel is ink (`drawn_symbols.INK`)
 
 
 class ScanLines(TypedDict):
-    """A scanned page's cells and line segments, in page space (points, y up)."""
+    """A scanned page's cells, line segments and closed symbol outlines, in page space (points,
+    y up), together with the cells in the levelled frame, the skew angle in degrees and the
+    centre of rotation."""
 
     cells: list[Box]
     segments: list[drawn.Segment]
+    outlines: list[list[Point]]
+    level_cells: list[Box]
+    degrees: float
+    centre: Point
+
+
+class CellFrame(TypedDict):
+    """Cells on an upright displayed page, with the skew turn that levels page-space elements
+    into the same frame (`degrees == 0.0` for pages that store vector line work)."""
+
+    cells: list[Box]
+    degrees: float
+    centre: Point
 
 
 def skew(ink: np.ndarray) -> float:
@@ -240,8 +256,9 @@ def lines_of(ink: np.ndarray, number: int) -> ScanLines:
             centre[1] + dx * math.sin(a) + dy * math.cos(a),
         )
 
+    level_cells = drawn.cells(found)
     cells = []
-    for left, bottom, right, top in drawn.cells(found):
+    for left, bottom, right, top in level_cells:
         corners = [onto_page((x, y)) for x in (left, right) for y in (bottom, top)]
         xs = [x for x, _ in corners]
         ys = [y for _, y in corners]
@@ -253,7 +270,81 @@ def lines_of(ink: np.ndarray, number: int) -> ScanLines:
         else:
             ends = ((edge["start"], edge["at"]), (edge["end"], edge["at"]))
         segments.append((onto_page(ends[0]), onto_page(ends[1])))
-    return {"cells": cells, "segments": segments}
+    level_outlines = outlines_of(level, level_cells, number)
+    outlines = [[onto_page(point) for point in outline] for outline in level_outlines]
+    return {
+        "cells": cells,
+        "segments": segments,
+        "outlines": outlines,
+        "level_cells": level_cells,
+        "degrees": degrees,
+        "centre": centre,
+    }
+
+
+def rotate_point(point: Point, centre: Point, degrees: float) -> Point:
+    """Rotate `point` anticlockwise by `degrees` about `centre`."""
+    if degrees == 0.0:
+        return point
+    angle = math.radians(degrees)
+    dx, dy = point[0] - centre[0], point[1] - centre[1]
+    cos_a, sin_a = math.cos(angle), math.sin(angle)
+    return (centre[0] + dx * cos_a - dy * sin_a, centre[1] + dx * sin_a + dy * cos_a)
+
+
+def level_box(box: Box, frame: CellFrame) -> Box:
+    """Shift `box` so its centre lies in `frame`'s levelled coordinates and undo vertical
+    bounding-box inflation caused by page skew (`width * |sin(degrees)|`)."""
+    if frame["degrees"] == 0.0:
+        return box
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    lx, ly = rotate_point((cx, cy), frame["centre"], -frame["degrees"])
+    dx, dy = lx - cx, ly - cy
+    w = box[2] - box[0]
+    h = box[3] - box[1]
+    inflate = w * abs(math.sin(math.radians(frame["degrees"])))
+    shrink = min(inflate / 2, max(0.0, h - 4.0) / 2)
+    return (box[0] + dx, box[1] + dy + shrink, box[2] + dx, box[3] + dy - shrink)
+
+
+def level_element(element: Element, frame: CellFrame) -> Element:
+    """An element shifted into `frame`'s levelled coordinates, keeping its other fields."""
+    return {
+        "page": element["page"],
+        "text": element["text"],
+        "box": level_box(element["box"], frame),
+        "size": element["size"],
+        "callout": element["callout"],
+    }
+
+
+def unlevel_box(box: Box, frame: CellFrame) -> Box:
+    """The bounding box in upright page space of a levelled box turned back by `frame`'s skew."""
+    if frame["degrees"] == 0.0:
+        return box
+    left, bottom, right, top = box
+    corners = [
+        rotate_point((x, y), frame["centre"], frame["degrees"])
+        for x in (left, right)
+        for y in (bottom, top)
+    ]
+    xs = [p[0] for p in corners]
+    ys = [p[1] for p in corners]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def page_cell_frame(page: Any, number: int, view: drawn.View) -> CellFrame:
+    """The page's upright cells in their own levelled frame, with the skew parameters needed to
+    compare upright elements against them."""
+    if drawn.has_line_work(page):
+        cells = [drawn.turned(c, view) for c in drawn.cells(drawn.page_edges(page, number))]
+        return {"cells": cells, "degrees": 0.0, "centre": (0.0, 0.0)}
+    scan = scan_lines(page, number)
+    return {
+        "cells": [drawn.turned(c, view) for c in scan["level_cells"]],
+        "degrees": scan["degrees"],
+        "centre": drawn.turned_point(scan["centre"], view),
+    }
 
 
 def page_cells(page: Any, number: int) -> list[Box]:
@@ -265,10 +356,155 @@ def page_cells(page: Any, number: int) -> list[Box]:
 
 def page_frames(page: Any, number: int, view: drawn.View) -> drawn.Frames:
     """The page's segments and outlines for framing (`drawn.page_frames`); a scan's segments
-    come from its pixels and it has no outlines."""
+    and closed symbol outlines come from its pixels (`scan_lines`)."""
     if drawn.has_line_work(page):
         return drawn.page_frames(page, number, view)
-    segments = []
-    for a, b in scan_lines(page, number)["segments"]:
-        segments.append((drawn.turned_point(a, view), drawn.turned_point(b, view)))
-    return {"page": number, "segments": segments, "outlines": [], "cells": {}, "work": 0}
+    scan = scan_lines(page, number)
+    segments = [
+        (drawn.turned_point(a, view), drawn.turned_point(b, view)) for a, b in scan["segments"]
+    ]
+    outlines = [[drawn.turned_point(p, view) for p in outline] for outline in scan["outlines"]]
+    return {"page": number, "segments": segments, "outlines": outlines, "cells": {}, "work": 0}
+
+
+# ---- a scanned page's closed symbol outlines ------------------------------------------------
+
+OUTLINE_MIN = 1.3  # lettering heights: excludes letter counters and taper/slope symbols (⌲, ⌳)
+OUTLINE_MAX = 6.0  # lettering heights: larger regions are drawing views or borders, not symbols
+OUTLINE_CONVEXITY = 0.50  # minimum paper-to-hull ratio (excludes L-shaped borders and merged cells)
+OUTLINE_SHRINK = 0.60  # inward hull scale used to test for interior digit/letter ink
+OUTLINE_MIN_INK = 15  # minimum interior ink pixels (distinguishes held text from empty counters)
+SIMPLIFY_WIDTH = 0.14  # fraction of least width (< 0.1464 circle octagon sagitta)
+LEAST_STRAY = 1.5  # pixels: minimum chord distance to retain a hull vertex
+BLUNT_CORNER = 0.30  # fraction of least width below which a 4-/5-sided blunt scan tip collapses
+
+
+def outlines_of(level: np.ndarray, level_cells: list[Box], number: int) -> list[list[Point]]:
+    """Closed symbol outlines (flags, pennants, balloons) on a levelled scanned page, in points
+    (y up). Size-bounded, convex 4-connected paper regions not already enclosed by a rectangular
+    cell and holding interior ink (even if thickened ink touches the border) are simplified by
+    width-relative Douglas-Peucker."""
+    rows, columns = level.shape
+    enclosed = []
+    for region in boxes.components(~level, diagonal=False):
+        first, last = region[0][0], region[-1][0]
+        left = min(start for _, start, _ in region)
+        right = max(end for _, _, end in region)
+        if first > 0 and last < rows - 1 and left > 0 and right < columns:
+            enclosed.append((region, first, last, left, right))
+    limits.check_enclosed_regions(len(enclosed), number)
+    scale = 72 / boxes.DPI
+    size_px = LETTERING * boxes.DPI / 72
+    min_dim = OUTLINE_MIN * size_px
+    max_dim = OUTLINE_MAX * size_px
+    small_cells = [
+        cell
+        for cell in level_cells
+        if min(cell[2] - cell[0], cell[3] - cell[1]) <= OUTLINE_MAX * LETTERING
+    ]
+    found: list[list[Point]] = []
+    for region, r0, r1, c0, c1 in enclosed:
+        h, w = r1 - r0 + 1, c1 - c0 + 1
+        if min(h, w) < min_dim or max(h, w) > max_dim:
+            continue
+        cx_pt = (c0 + c1) / 2 * scale
+        cy_pt = (rows - (r0 + r1 + 1) / 2) * scale
+        if any(cell[0] <= cx_pt <= cell[2] and cell[1] <= cy_pt <= cell[3] for cell in small_cells):
+            continue
+        pix_area = sum(end - start for _, start, end in region)
+        corners: list[Point] = []
+        for row, start, end in region:
+            corners += [(start, row), (end, row), (start, row + 1), (end, row + 1)]
+        hull = boxes.hull(corners)
+        hull_area = drawn.polygon_area(hull)
+        if hull_area <= 0 or pix_area / hull_area < OUTLINE_CONVEXITY:
+            continue
+        if not has_interior_ink(level, hull, r0, r1, c0, c1):
+            continue
+        outline = simplified(hull)
+        found.append([(x * scale, (rows - y) * scale) for x, y in outline])
+    return found
+
+
+def has_interior_ink(
+    level: np.ndarray, hull: list[Point], r0: int, r1: int, c0: int, c1: int
+) -> bool:
+    """Whether the hull shrunk towards its centroid holds at least OUTLINE_MIN_INK ink pixels."""
+    cx = sum(p[0] for p in hull) / len(hull)
+    cy = sum(p[1] for p in hull) / len(hull)
+    shrunk = [(cx + OUTLINE_SHRINK * (p[0] - cx), cy + OUTLINE_SHRINK * (p[1] - cy)) for p in hull]
+    xs = [int(p[0]) for p in shrunk]
+    ys = [int(p[1]) for p in shrunk]
+    sr0, sr1 = max(r0, min(ys)), min(r1, max(ys))
+    sc0, sc1 = max(c0, min(xs)), min(c1 - 1, max(xs))
+    count = 0
+    for row in range(sr0, sr1 + 1):
+        for col in range(sc0, sc1 + 1):
+            if level[row, col] and drawn.inside((col + 0.5, row + 0.5), shrunk):
+                count += 1
+                if count >= OUTLINE_MIN_INK:
+                    return True
+    return False
+
+
+def simplified(outline: list[Point]) -> list[Point]:
+    """Simplify a closed convex hull using width-relative Douglas-Peucker and collapse blunt
+    scanned tips on 4-/5-sided hulls so triangles keep 3 sides, pennants 5 and circles > 5."""
+    if len(outline) < 4:
+        return outline
+    best = (0.0, 0, 0)
+    for i, a in enumerate(outline):
+        for j in range(i + 1, len(outline)):
+            dist = math.dist(a, outline[j])
+            if dist > best[0]:
+                best = (dist, i, j)
+    least_w = drawn.least_width(outline)
+    tolerance = max(LEAST_STRAY, SIMPLIFY_WIDTH * least_w)
+    _, i, j = best
+    one = douglas_peucker(outline[i : j + 1], tolerance)
+    other = douglas_peucker(outline[j:] + outline[: i + 1], tolerance)
+    result = one[:-1] + other[:-1]
+    changed = True
+    while changed and len(result) > 3:
+        changed = False
+        for k in range(len(result)):
+            prev_p, curr_p, next_p = result[k - 1], result[k], result[(k + 1) % len(result)]
+            length = math.dist(prev_p, next_p) or 1.0
+            off = (
+                abs(
+                    (next_p[0] - prev_p[0]) * (curr_p[1] - prev_p[1])
+                    - (next_p[1] - prev_p[1]) * (curr_p[0] - prev_p[0])
+                )
+                / length
+            )
+            if off <= tolerance:
+                result.pop(k)
+                changed = True
+                break
+    while len(result) in (4, 5):
+        lengths = [math.dist(result[k], result[(k + 1) % len(result)]) for k in range(len(result))]
+        k = min(range(len(lengths)), key=lambda idx: lengths[idx])
+        if lengths[k] >= BLUNT_CORNER * least_w:
+            break
+        nxt = (k + 1) % len(result)
+        mid = ((result[k][0] + result[nxt][0]) / 2, (result[k][1] + result[nxt][1]) / 2)
+        result[k] = mid
+        result.pop(nxt)
+    return result
+
+
+def douglas_peucker(points: list[Point], tolerance: float) -> list[Point]:
+    """The open line's points that stray more than `tolerance` from the chord, kept recursively."""
+    a, b = points[0], points[-1]
+    farthest, at = 0.0, 0
+    length = math.dist(a, b) or 1.0
+    for k in range(1, len(points) - 1):
+        p = points[k]
+        off = abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length
+        if off > farthest:
+            farthest, at = off, k
+    if farthest <= tolerance:
+        return [a, b]
+    return douglas_peucker(points[: at + 1], tolerance)[:-1] + douglas_peucker(
+        points[at:], tolerance
+    )
