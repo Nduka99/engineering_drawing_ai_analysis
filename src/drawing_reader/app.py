@@ -61,8 +61,8 @@ MESSAGES = {
 FALLBACK = (
     '<!doctype html><html lang="en"><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    "<title>{title} - Drawing reader</title><main><h1>{title}</h1>"
-    '<p>{text}</p><p><a href="/">Back to the drawing reader</a></p></main></html>'
+    "<title>{title} - Engineering Drawing Intelligence</title><main><h1>{title}</h1>"
+    '<p>{text}</p><p><a href="/">Back to Engineering Drawing Intelligence</a></p></main></html>'
 )
 
 log = logging.getLogger("drawing_reader.app")

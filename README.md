@@ -1,4 +1,4 @@
-# Drawing reader
+# Engineering Drawing Intelligence
 
 Reads a mechanical engineering drawing (PDF) into the requirements a quotation needs: title-block
 fields, dimensions with their tolerances, geometric tolerance frames, threads, materials and the
