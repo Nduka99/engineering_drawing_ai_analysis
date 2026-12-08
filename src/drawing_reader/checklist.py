@@ -40,6 +40,7 @@ it takes under the file's defaults. The sheet part holds those defaults, each re
 check, and the NDT and export findings.
 """
 
+import importlib
 import re
 from collections.abc import Callable
 from typing import Any, NotRequired, TypedDict
@@ -395,7 +396,7 @@ def classify_roles(result: Checklist, url: str) -> list[str]:
     leaves the entry in `to_classify` and records the error, never hiding an item.
     """
     try:
-        from drawing_reader import labeller
+        labeller = importlib.import_module("drawing_reader.labeller")
     except ImportError:
         return ["local role classifier is unavailable in this release"]
     remaining: list[Entry] = []
