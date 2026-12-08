@@ -9,7 +9,7 @@ import numpy as np
 import pypdfium2 as pdfium
 import pytest
 
-from drawing_reader import boxes, characters, drawn_page, drawn_text, sheet_pdf
+from drawing_reader import boxes, characters, drawn_page, drawn_text, sheet_pdf, symbol_net
 from drawing_reader.characters import Box, TextObject
 from drawing_reader.drafting import Sheet, rectangle, run
 from drawing_reader.drawn_text import Line
@@ -109,6 +109,7 @@ def shipped_texts(
         patch.setattr(drawn_page, "page_lines", lambda *_args: (lines, grey))
         patch.setattr(drawn_text, "lines", confirm)
         patch.setattr(drawn_page, "reread", lambda *_args: None)
+        patch.setattr(symbol_net, "read", lambda _region: None)
         passes = drawn_page.page_passes(document, page, (None, None, []), lambda _png: None, None)
         shipped = drawn_page.shipped(1, height, passes)
     return sorted(obj["text"] for obj in shipped["objects"])

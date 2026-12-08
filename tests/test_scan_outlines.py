@@ -18,6 +18,7 @@ from drawing_reader import (
     limits,
     raster_cells,
     sheet_pdf,
+    symbol_net,
 )
 from pdf_pages import Drawn, add_text, paths_pdf, saved
 
@@ -115,7 +116,10 @@ def test_a_lone_number_frames_nothing_by_its_own_counters() -> None:
         assert sides_round(scan, centre_of_text(vector, text)) == []
 
 
-def test_on_a_scan_a_flags_number_beside_a_feature_is_no_dimension() -> None:
+def test_on_a_scan_a_flags_number_beside_a_feature_is_no_dimension(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(symbol_net, "read", lambda _region: None)
     feature: Drawn = {"points": [(60.0, 200.0), (160.0, 200.0)], "stroke": True}
     vector, scan = scanned([feature, triangle(180, 205)], [("3", 177, 200), ("25", 300, 200)])
     objects = characters.read(vector)[0]["objects"]
