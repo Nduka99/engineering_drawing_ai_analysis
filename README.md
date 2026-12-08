@@ -53,6 +53,28 @@ drawings), and the readers now join separated lowercase diameter symbols (`ø`),
 citations and `PRC-6504` / `PRC-6506` inspection specs, and classify spanning revision-block
 headers as sheet text.
 
+In follow-up local model studies using `Qwen4-35B-A3B` (opt-in reasoning support in `llm.py` that
+omits server-side grammar constraints during reasoning and validates returned JSON in Python),
+extended reasoning broke past the prior non-thinking note-topic ceiling (`42 / 50`, `84.0%`,
+missed gate across `Gemma 4 26B-A4B`, `Qwen3.6-35B-A3B`, and `Bonsai 2.5 27B`; `30 / 50` on
+`Qwen4-35B-A3B` with reasoning off) to clear the development note-topic gate (`46 / 50`, `92.0%`,
+`0` schema failures; `Gemma 4 26B-A4B` with reasoning also reached `46 / 50` but missed one
+finish-precision bar) and reached `77 / 83` (`92.8%`, `69 / 72` non-borderline, `32 / 32`
+inspection recall and precision, `24 / 24` finish recall, single-labeller key pending independent
+second-labeller confirmation) on held-out NASA JSC notes. On the separate local OCR route,
+replacing `GLM-OCR` (`99.47%` precision, `95.56%` kept on development strokes) with
+`Qwen4-35B-A3B`'s native vision reader paired with `PP-OCRv6` reached `344 / 345` (`99.71%`)
+precision and `344 / 349` (`98.57%`) kept on a six-sheet synthetic stroke set (rising to
+`348 / 349`, `99.71%` kept with reasoning fallback), and `338 / 339` (`99.71%`, `0` wrong text
+kept) on a fresh four-sheet unseen layout, where the opt-in reasoning fallback rescued `22 / 26`
+disagreed crops with `0` wrong text kept (`360 / 364` kept, `98.90%`, paired exact McNemar
+`p = 4.77e-7`). For scanned geometric tolerance symbols, the primary pixel-and-classifier
+(`symbol_net`) agreement pair kept `610 / 647` (`94.3%`) right with `0` wrong on 30 unseen scan
+sheets; a `Qwen4-35B-A3B` vision-reasoning fallback was rejected on that fresh test (`6` right,
+`2` wrong fallback agreements and `1 / 36` `'O' -> ○` letter-attack false positive), so the scan
+symbol path keeps its proven zero-wrong pair. The web service's proven scope remains
+selectable-text PDFs with no language model in the loop.
+
 ## Run the web service
 
 Needs Python 3.13 with [uv](https://docs.astral.sh/uv/), and Node 24 for the interface.

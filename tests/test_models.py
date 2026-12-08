@@ -96,6 +96,40 @@ def test_a_changed_vision_projector_is_refused_before_the_server_starts(
     assert "--mmproj" in models.server_command(reader, 8099)
 
 
+def test_a_changed_model_shard_is_refused_before_the_server_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "shard1.gguf").write_bytes(b"abc")
+    (tmp_path / "models" / "shard2.gguf").write_bytes(b"xyz")
+    pin1 = hashlib.sha256(b"abc").hexdigest()
+    pin2 = hashlib.sha256(b"def").hexdigest()
+    shard1 = {
+        **ITEM,
+        "name": "qwen4",
+        "file": "shard1.gguf",
+        "sha256": pin1,
+        "shards": ["qwen4-shard2"],
+        "server_args": [],
+    }
+    shard2 = {**ITEM, "name": "qwen4-shard2", "file": "shard2.gguf", "sha256": pin2}
+    manifest = tmp_path / "models.json"
+    manifest.write_text(json.dumps([shard1, shard2]), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LLAMA_SERVER", sys.executable)
+
+    def no_start(*_: object, **__: object) -> None:
+        raise AssertionError("a server was started")
+
+    monkeypatch.setattr(subprocess, "Popen", no_start)
+    with pytest.raises(SystemExit, match="SHA-256 differs: shard2.gguf"):
+        with models.served("qwen4", 8099, tmp_path / "server.log"):
+            pass
+
+    (tmp_path / "models" / "shard2.gguf").write_bytes(b"def")
+    assert models.problems(models.pinned_files(shard1), tmp_path / "models", quick=False) == []
+
+
 def test_a_changed_server_executable_is_refused_before_startup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -111,10 +111,13 @@ def server_version() -> str:
 
 
 def pinned_files(item: dict[str, Any]) -> list[dict[str, Any]]:
-    """The entries a model needs served: itself, and its vision projector if it names one."""
-    if "projector" not in item:
-        return [item]
-    return [item, entry(item["projector"])]
+    """The entries a model needs served: itself, any extra shards, and its vision projector."""
+    items = [item]
+    for shard_name in item.get("shards", []):
+        items.append(entry(shard_name))
+    if "projector" in item:
+        items.append(entry(item["projector"]))
+    return items
 
 
 def server_command(item: dict[str, Any], port: int) -> list[str]:

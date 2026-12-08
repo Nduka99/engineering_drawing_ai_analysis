@@ -76,3 +76,28 @@ def test_a_reply_that_reasoned_although_reasoning_is_off_is_refused() -> None:
     with stand_in('{"role": "requirement"}', "stop", reasoning="Thinking Process: ...") as url:
         with pytest.raises(llm.ModelServerError, match="reasoned"):
             llm.chat(url, "system", "user", SCHEMA)
+
+
+def test_reasoning_mode_omits_server_grammar_and_parses_validated_json() -> None:
+    payload = llm.chat_payload("system", "user", SCHEMA, 1.0, 7, 2560, reasoning=True)
+    assert "response_format" not in payload
+    assert payload["chat_template_kwargs"] == {"enable_thinking": True}
+    assert json.dumps(SCHEMA) in payload["messages"][0]["content"]
+    with stand_in('```json\n{"role": "requirement"}\n```', "stop", reasoning="step 1") as url:
+        assert llm.chat(url, "system", "user", SCHEMA, reasoning=True) == {"role": "requirement"}
+    with stand_in('{"role": "requirement"}', "length", reasoning="cut off") as url:
+        with pytest.raises(llm.ModelServerError, match="did not finish"):
+            llm.chat(url, "system", "user", SCHEMA, reasoning=True)
+    with stand_in("not json", "stop", reasoning="step 1") as url:
+        with pytest.raises(llm.ModelServerError, match="not valid JSON"):
+            llm.chat(url, "system", "user", SCHEMA, reasoning=True)
+
+
+def test_image_text_supports_optional_reasoning_mode() -> None:
+    payload = llm.image_payload(b"png", "Read symbol", 7, 1024, reasoning=True)
+    assert payload["chat_template_kwargs"] == {"enable_thinking": True}
+    assert payload["temperature"] == 1.0
+    with stand_in("⌀", "stop", reasoning="circle with diagonal") as url:
+        assert llm.image_text(url, b"png", "Read symbol", reasoning=True) == "⌀"
+        with pytest.raises(llm.ModelServerError, match="reasoned"):
+            llm.image_text(url, b"png", "Read symbol", reasoning=False)
